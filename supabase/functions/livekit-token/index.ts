@@ -23,6 +23,7 @@ async function createLiveKitToken(
   apiSecret: string,
   identity: string,
   roomName: string,
+  canPublish: boolean,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(new TextEncoder().encode(JSON.stringify({
@@ -38,7 +39,7 @@ async function createLiveKitToken(
     video: {
       roomJoin: true,
       room: roomName,
-      canPublish: true,
+      canPublish,
       canSubscribe: true,
       canPublishData: true,
     },
@@ -108,7 +109,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: membership, error: membershipError } = await supabase
       .from("room_members")
-      .select("role,left_at")
+      .select("role,left_at,is_silenced")
       .eq("room_id", roomId)
       .eq("user_id", user.id)
       .is("left_at", null)
@@ -128,12 +129,14 @@ Deno.serve(async (req: Request) => {
       livekitApiSecret,
       participantIdentity,
       roomName,
+      membership.is_silenced !== true,
     );
 
     return jsonResponse({
       server_url: livekitUrl,
       participant_token: participantToken,
       room_name: roomName,
+      can_publish: membership.is_silenced !== true,
     });
   } catch (error) {
     console.error("livekit-token error:", error);
