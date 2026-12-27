@@ -461,6 +461,26 @@ class _RoomChatPageState extends State<RoomChatPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<void> inviteUser() async {
+    final input = TextEditingController();
+    final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Convidar para a sala'),
+      content: TextField(controller: input, autofocus: true, decoration: const InputDecoration(labelText: 'Nome de usuário')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Convidar')),
+      ],
+    ));
+    input.dispose();
+    if (username == null || username.isEmpty) return;
+    try {
+      await Supabase.instance.client.rpc('invite_user_to_room', params: {'p_room_id': widget.roomId, 'p_username': username});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite enviado.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível convidar: $e')));
+    }
+  }
+
   Future<void> send() async {
     final content = controller.text.trim();
     if (content.isEmpty) return;
@@ -493,6 +513,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
     appBar: AppBar(
       title: Text(widget.roomName),
       actions: [
+        IconButton(tooltip: 'Convidar usuário', icon: const Icon(Icons.person_add_alt_1), onPressed: inviteUser),
         IconButton(
           tooltip: 'Entrar na conversa por voz',
           icon: const Icon(Icons.mic),
