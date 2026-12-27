@@ -1,3 +1,4 @@
+import 'dart:async';
 // Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
 // Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
@@ -481,7 +482,11 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 
   @override
-  void dispose() { controller.dispose(); super.dispose(); }
+  void dispose() {
+    unawaited(Supabase.instance.client.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}).catchError((_) => null));
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
