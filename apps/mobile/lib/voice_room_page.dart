@@ -36,7 +36,6 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   Future<void> _connect() async{
     if(_connecting||_connected)return;setState((){_connecting=true;_error=null;});Room? room;
     try{
-      await db.rpc('join_voice_room',params:{'p_room_id':widget.roomId});
       final res=await db.functions.invoke('livekit-token',body:{'room_id':widget.roomId});
       if(res.status<200||res.status>=300)throw Exception('Não foi possível obter acesso à sala.');
       final p=Map<String,dynamic>.from(res.data as Map),url=p['server_url']?.toString(),token=p['participant_token']?.toString();
