@@ -52,7 +52,32 @@ class _DiscoverTabState extends State<DiscoverTab> {
         final p=rows[i]; final avatar=p['avatar_url']?.toString();
         return ListTile(leading:CircleAvatar(backgroundImage:avatar==null?null:NetworkImage(avatar),child:avatar==null?const Icon(Icons.person):null),
           title:Text((p['display_name']??p['username']??'Pessoa').toString()),subtitle:Text('@${p['username']??''}'),
-          trailing:PopupMenuButton<String>(onSelected:(v)async{try{if(v=='friend')await widget.service.sendFriendRequest(p['id'].toString());else {final id=await widget.service.openConversation(p['id'].toString());if(context.mounted)await Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:id,title:(p['display_name']??p['username']??'Conversa').toString(),service:widget.service)));}if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ação concluída.')));}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível concluir: $e')));}},itemBuilder:(_)=>const [PopupMenuItem(value:'friend',child:Text('Adicionar aos amigos')),PopupMenuItem(value:'chat',child:Text('Enviar mensagem'))]),
+          trailing: PopupMenuButton<String>(
+            onSelected: (v) async {
+              try {
+                if (v == 'friend') {
+                  await widget.service.sendFriendRequest(p['id'].toString());
+                } else {
+                  final id = await widget.service.openConversation(p['id'].toString());
+                  if (context.mounted) {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                      DirectChatPage(conversationId: id, title: (p['display_name'] ?? p['username'] ?? 'Conversa').toString(), service: widget.service)));
+                  }
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ação concluída.')));
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível concluir: $e')));
+                }
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'friend', child: Text('Adicionar aos amigos')),
+              PopupMenuItem(value: 'chat', child: Text('Enviar mensagem')),
+            ],
+          ),
           onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PublicProfilePage(userId:p['id'].toString()))));
       });
     }))
