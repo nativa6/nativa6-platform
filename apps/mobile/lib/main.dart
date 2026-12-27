@@ -284,7 +284,7 @@ class _FeedPageState extends State<FeedPage> {
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
-                  if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_,__,___) => const Text('Não foi possível carregar a foto.')))),
+                  if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Text('Não foi possível carregar a foto.')))),
                   Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
                 ]),
                 trailing: Wrap(children: [
