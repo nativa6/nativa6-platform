@@ -104,8 +104,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
     }
   }
 
-  Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_voice_room',params:{'p_room_id':widget.roomId});}catch(_){}if(mounted)Navigator.of(context).pop();}
-  @override void dispose(){final room=_room;if(room!=null)unawaited(room.disconnect());if(!_leaving)unawaited(db.rpc('leave_voice_room',params:{'p_room_id':widget.roomId}).catchError((_)=>null));super.dispose();}
+  Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});}catch(_){}if(mounted)Navigator.of(context).pop();}
+  @override void dispose(){final room=_room;if(room!=null)unawaited(room.disconnect());super.dispose();}
   String _duration(int n){final h=n~/3600,m=(n%3600)~/60;return h>0?'${h}h ${m}min':'${m}min';}
   Widget _ranking(Future<List<Map<String,dynamic>>> f,{required bool time})=>FutureBuilder<List<Map<String,dynamic>>>(future:f,builder:(c,s){
     if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Ranking indisponível: ${s.error}');
