@@ -1,28 +1,34 @@
-# Nativa6 — base inicial
+# Nativa6 — aplicativo de testes
 
-Aplicativo social com perfis, publicações, mensagens e salas de áudio.
+Aplicativo Flutter inicial conectado ao projeto Supabase `gxjtqltkcfmuerngucba`.
 
-## Referência
-O projeto Hayaa, de MomenMassoud (https://github.com/MomenMassoud/Hayaa), foi consultado apenas como referência funcional. Este pacote não incorpora código-fonte do Hayaa. Reutilização de código original depende de licença aplicável ou autorização expressa do autor.
+## Recursos desta versão
+- Cadastro e login por e-mail e senha.
+- Perfil com nome, usuário e biografia editáveis.
+- Feed para criar e consultar publicações.
+- Criação de salas e mensagens de texto dentro das salas.
+- Consulta do saldo de teste em modo somente leitura.
 
-## Estrutura
-- `apps/mobile`: aplicativo Flutter inicial.
-- `supabase/migrations`: esquema inicial do banco e políticas RLS.
-- `docs`: arquitetura e próximos passos.
+## Ainda não implementado
+Áudio ao vivo/WebRTC, chamadas, fotos e armazenamento de mídia, notificações, mensagens privadas, pagamentos, recargas, presentes e painel administrativo. Esta versão é apenas uma base para testes.
 
-## Requisitos
-- Flutter stable (versão atual)
-- Dart incluído no Flutter
-- Projeto Supabase
+## Configuração
+Na primeira abertura, informe a **publishable key** do projeto Supabase (Project Settings → API Keys). Nunca use `service_role` ou qualquer chave secreta no aplicativo.
 
-## Executar
-1. Instale o Flutter e execute `flutter doctor`.
-2. Entre em `apps/mobile`.
-3. Execute `flutter pub get`.
-4. Configure `SUPABASE_URL` e `SUPABASE_ANON_KEY` no comando de execução:
-   `flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
+O aplicativo usa as tabelas existentes: `profiles`, `posts`, `rooms`, `messages` e `wallets`. O saldo é exibido apenas para consulta; o aplicativo não altera carteira nem processa pagamentos.
 
-A chave `anon` é pública por definição, mas deve estar protegida por RLS. Nunca coloque `service_role`, tokens privados ou segredos no aplicativo.
+## Gerar o APK Android
+O workflow **Android test build** executa automaticamente quando os arquivos do app são alterados na branch `main). Também pode ser iniciado manualmente na aba **Actions** → **Android test build** → **Run workflow**.
 
-## Estado
-Esta é uma fundação de desenvolvimento, não um produto pronto para produção. Áudio em tempo real, pagamentos, carteira, presentes, moderação, notificações e painel administrativo ainda precisam de implementação e testes próprios.
+Quando a execução terminar com sucesso:
+1. Abra a execução mais recente do workflow.
+2. Vá até **Artifacts**.
+3. Baixe `nativa6-android-test`.
+4. Extraia o ZIP e instale `app-debug.apk) no Android.
+
+Se a compilação falhar, abra a execução e consulte a etapa marcada em vermelho.
+
+## Banco de dados
+O arquivo antigo `supabase/migrations/202612270001_initial_schema.sql` não corresponde ao esquema atualmente ativo. **Não execute essa migração no projeto ativo.** O aplicativo desta versão utiliza o esquema já existente no Supabase.
+
+Este projeto é uma versão de desenvolvimento; não deve ser considerado pronto para produção antes de revisão de segurança e testes completos.
