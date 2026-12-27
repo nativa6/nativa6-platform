@@ -269,9 +269,9 @@ class _FeedPageState extends State<FeedPage> {
                       await Supabase.instance.client.from('post_likes').upsert({
                         'post_id': post['id'], 'user_id': Supabase.instance.client.auth.currentUser!.id,
                       }, onConflict: 'post_id,user_id');
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
                     } catch (e) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
                     }
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
