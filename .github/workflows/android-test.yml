@@ -29,18 +29,18 @@ jobs:
           from pathlib import Path
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
-          marker = '<meta-data android:name="flutterEmbedding"'
-          intent_filter = """<intent-filter>
+          activity_end = "            </activity>"
+          intent_filter = """                <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
                           <category android:name="android.intent.category.DEFAULT" />
                           <category android:name="android.intent.category.BROWSABLE" />
                           <data android:scheme="nativa6" android:host="login-callback" />
                       </intent-filter>
-                      """
-          if marker not in source:
-              raise SystemExit("Não foi possível localizar o ponto seguro para inserir o deep link no AndroidManifest.xml")
+          """
+          if activity_end not in source:
+              raise SystemExit("Não foi possível localizar o fechamento da activity no AndroidManifest.xml")
           if 'android:scheme="nativa6"' not in source:
-              source = source.replace(marker, intent_filter + marker, 1)
+              source = source.replace(activity_end, intent_filter + activity_end, 1)
           manifest.write_text(source)
           PY
       - name: Install dependencies
