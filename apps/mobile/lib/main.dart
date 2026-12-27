@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:image_picker/image_picker.dart';
 import 'profile_page.dart';
 import 'social_pages.dart';
 
@@ -186,10 +187,16 @@ class FeedPage extends StatefulWidget {
 
 class _FeedPageState extends State<FeedPage> {
   final controller = TextEditingController();
+  final picker = ImagePicker();
+  XFile? selectedPhoto;
   bool busy = false;
+  Future<void> choosePostPhoto() async {
+    final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
+    if (photo != null && mounted) setState(() => selectedPhoto = photo);
+  }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, content, created_at, profiles!posts_author_id_fkey(id, username, display_name, avatar_url)')
+      .select('id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -220,14 +227,24 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> publish() async {
     final text = controller.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && selectedPhoto == null) return;
     setState(() => busy = true);
     try {
-      await Supabase.instance.client.from('posts').insert({
-        'author_id': Supabase.instance.client.auth.currentUser!.id,
-        'content': text,
-      });
+      final db = Supabase.instance.client;
+      final userId = db.auth.currentUser!.id;
+      String? mediaUrl;
+      if (selectedPhoto != null) {
+        final bytes = await selectedPhoto!.readAsBytes();
+        if (bytes.length > 10 * 1024 * 1024) throw Exception('A foto deve ter até 10 MB.');
+        final ext = selectedPhoto!.name.split('.').last.toLowerCase();
+        if (!['jpg','jpeg','png','webp'].contains(ext)) throw Exception('Formato inválido. Use JPG, PNG ou WEBP.');
+        final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+        await db.storage.from('post-media').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+        mediaUrl = db.storage.from('post-media').getPublicUrl(path);
+      }
+      await db.from('posts').insert({'author_id': userId, 'content': text, 'media_url': mediaUrl});
       controller.clear();
+      selectedPhoto = null;
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao publicar: $e')));
@@ -241,10 +258,13 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-    Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-      Expanded(child: TextField(controller: controller, maxLines: 3, minLines: 1,
+    Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+      Row(children: [Expanded(child: TextField(controller: controller, maxLines: 3, minLines: 1,
         decoration: const InputDecoration(hintText: 'Compartilhe uma publicação...'))),
-      IconButton(onPressed: busy ? null : publish, icon: const Icon(Icons.send, color: violet)),
+        IconButton(tooltip: 'Adicionar foto', onPressed: busy ? null : choosePostPhoto, icon: const Icon(Icons.photo_library_outlined)),
+        IconButton(onPressed: busy ? null : publish, icon: const Icon(Icons.send, color: violet)),
+      ]),
+      if (selectedPhoto != null) ListTile(dense: true, leading: const Icon(Icons.image), title: Text(selectedPhoto!.name), trailing: IconButton(onPressed: () => setState(() => selectedPhoto = null), icon: const Icon(Icons.close))),
     ])),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
       key: ValueKey(tabRefreshKey),
@@ -262,7 +282,11 @@ class _FeedPageState extends State<FeedPage> {
               child: ListTile(
                 leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
-                subtitle: Text(post['content'].toString()),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
+                  if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_,__,___) => const Text('Não foi possível carregar a foto.')))),
+                  Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
+                ]),
                 trailing: Wrap(children: [
                   IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
                     try {
@@ -295,13 +319,20 @@ class RoomsPage extends StatefulWidget {
 
 class _RoomsPageState extends State<RoomsPage> {
   final name = TextEditingController();
+  final picker = ImagePicker();
+  XFile? selectedCover;
   bool busy = false;
 
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('rooms')
-      .select('id, name, description, is_live, profiles!rooms_owner_id_fkey(username)')
+      .select('id, name, description, cover_url, is_live, profiles!rooms_owner_id_fkey(username)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> chooseRoomCover() async {
+    final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 900, imageQuality: 85);
+    if (photo != null && mounted) setState(() => selectedCover = photo);
   }
 
   Future<void> createRoom() async {
@@ -310,17 +341,24 @@ class _RoomsPageState extends State<RoomsPage> {
     try {
       final db = Supabase.instance.client;
       final userId = db.auth.currentUser!.id;
-      final room = await db.from('rooms').insert({
-        'owner_id': userId,
-        'name': name.text.trim(),
-        'description': '',
-      }).select('id').single();
+      String? coverUrl;
+      if (selectedCover != null) {
+        final bytes = await selectedCover!.readAsBytes();
+        if (bytes.length > 8 * 1024 * 1024) throw Exception('A foto da sala deve ter até 8 MB.');
+        final ext = selectedCover!.name.split('.').last.toLowerCase();
+        if (!['jpg','jpeg','png','webp'].contains(ext)) throw Exception('Formato inválido. Use JPG, PNG ou WEBP.');
+        final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+        await db.storage.from('room-covers').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+        coverUrl = db.storage.from('room-covers').getPublicUrl(path);
+      }
+      final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
       await db.from('room_members').insert({
         'room_id': room['id'],
         'user_id': userId,
         'role': 'member',
       });
       name.clear();
+      selectedCover = null;
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao criar sala: $e')));
@@ -334,9 +372,12 @@ class _RoomsPageState extends State<RoomsPage> {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-    Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-      Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala de texto'))),
-      IconButton(onPressed: busy ? null : createRoom, icon: const Icon(Icons.add_circle, color: violet)),
+    Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+      Row(children: [Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala'))),
+        IconButton(tooltip: 'Foto da sala', onPressed: busy ? null : chooseRoomCover, icon: const Icon(Icons.add_photo_alternate_outlined)),
+        IconButton(onPressed: busy ? null : createRoom, icon: const Icon(Icons.add_circle, color: violet)),
+      ]),
+      if (selectedCover != null) ListTile(dense: true, leading: const Icon(Icons.image), title: Text(selectedCover!.name), trailing: IconButton(onPressed: () => setState(() => selectedCover = null), icon: const Icon(Icons.close))),
     ])),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
       future: load(),
@@ -348,7 +389,7 @@ class _RoomsPageState extends State<RoomsPage> {
         return ListView.builder(itemCount: rooms.length, itemBuilder: (context, index) {
           final room = rooms[index];
           return Card(child: ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.forum_rounded)),
+            leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
             title: Text(room['name'].toString()),
             subtitle: Text(room['description']?.toString() ?? ''),
             trailing: const Icon(Icons.chevron_right),
