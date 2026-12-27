@@ -70,6 +70,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void dispose() {
     email.dispose(); password.dispose(); username.dispose(); displayName.dispose();
+    country.dispose(); city.dispose();
     super.dispose();
   }
 
@@ -186,7 +187,7 @@ class _FeedPageState extends State<FeedPage> {
   bool busy = false;
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, content, created_at, profiles!posts_author_id_fkey(username, display_name)')
+      .select('id, content, created_at, profiles!posts_author_id_fkey(id, username, display_name, avatar_url)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -233,9 +234,10 @@ class _FeedPageState extends State<FeedPage> {
             final profile = post['profiles'] as Map<String, dynamic>?;
             return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person)),
+                leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
                 subtitle: Text(post['content'].toString()),
+                onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));
           }),
         );
@@ -371,7 +373,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('messages')
-      .select('id, content, created_at, profiles!messages_sender_id_fkey(username)')
+      .select('id, content, created_at, profiles!messages_sender_id_fkey(id, username, avatar_url)')
       .eq('room_id', widget.roomId)
       .order('created_at');
     return List<Map<String, dynamic>>.from(rows);
@@ -413,8 +415,10 @@ class _RoomChatPageState extends State<RoomChatPage> {
           return ListView.builder(itemCount: messages.length, itemBuilder: (context, index) {
             final msg = messages[index];
             final profile = msg['profiles'] as Map<String, dynamic>?;
-            return ListTile(title: Text(msg['content'].toString()),
-              subtitle: Text('@${profile?['username'] ?? 'usuário'}'));
+            return ListTile(leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
+              title: Text(msg['content'].toString()),
+              subtitle: Text('@${profile?['username'] ?? 'usuário'}'),
+              onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))));
           });
         },
       )),
