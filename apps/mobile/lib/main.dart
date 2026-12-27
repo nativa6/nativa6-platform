@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'profile_page.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -410,80 +411,4 @@ class _RoomChatPageState extends State<RoomChatPage> {
       ]))),
     ]),
   );
-}
-
-class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
-  @override
-  State<ProfilePage> createState() => _ProfilePageState();
-}
-
-class _ProfilePageState extends State<ProfilePage> {
-  final displayName = TextEditingController();
-  final username = TextEditingController();
-  final bio = TextEditingController();
-  bool loading = true;
-  bool saving = false;
-  int balance = 0;
-
-  @override
-  void initState() { super.initState(); load(); }
-
-  Future<void> load() async {
-    final db = Supabase.instance.client;
-    final id = db.auth.currentUser!.id;
-    try {
-      final profile = await db.from('profiles').select('display_name, username, bio').eq('id', id).maybeSingle();
-      if (profile != null) {
-        displayName.text = profile['display_name']?.toString() ?? '';
-        username.text = profile['username']?.toString() ?? '';
-        bio.text = profile['bio']?.toString() ?? '';
-      }
-      final wallet = await db.from('wallets').select('balance').eq('user_id', id).maybeSingle();
-      balance = (wallet?['balance'] as num?)?.toInt() ?? 0;
-    } catch (_) {}
-    if (mounted) setState(() => loading = false);
-  }
-
-  Future<void> save() async {
-    setState(() => saving = true);
-    try {
-      await Supabase.instance.client.from('profiles').update({
-        'display_name': displayName.text.trim(),
-        'username': username.text.trim().toLowerCase().replaceAll(' ', '_'),
-        'bio': bio.text.trim(),
-      }).eq('id', Supabase.instance.client.auth.currentUser!.id);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Perfil atualizado.')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao salvar: $e')));
-    } finally {
-      if (mounted) setState(() => saving = false);
-    }
-  }
-
-  @override
-  void dispose() { displayName.dispose(); username.dispose(); bio.dispose(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      const CircleAvatar(radius: 38, child: Icon(Icons.person, size: 40)),
-      const SizedBox(height: 14),
-      TextField(controller: displayName, decoration: const InputDecoration(labelText: 'Nome de exibição')),
-      const SizedBox(height: 12),
-      TextField(controller: username, decoration: const InputDecoration(labelText: 'Nome de usuário')),
-      const SizedBox(height: 12),
-      TextField(controller: bio, maxLines: 3, decoration: const InputDecoration(labelText: 'Biografia')),
-      const SizedBox(height: 16),
-      FilledButton(onPressed: saving ? null : save,
-        child: saving ? const CircularProgressIndicator() : const Text('Salvar perfil')),
-      const SizedBox(height: 24),
-      Card(child: ListTile(
-        leading: const Icon(Icons.account_balance_wallet),
-        title: const Text('Saldo de teste'),
-        subtitle: Text('$balance moedas (somente leitura)'),
-      )),
-    ]);
-  }
 }
