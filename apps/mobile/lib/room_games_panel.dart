@@ -20,6 +20,7 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
   String? _selectedGameId;
   bool _loading = true;
   bool _busy = false;
+  String? _loadError;
   String get _uid => _db.auth.currentUser!.id;
 
   @override
@@ -64,11 +65,10 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
         players = List<Map<String, dynamic>>.from(playerRows);
       }
       if (!mounted) return;
-      setState(() { _games = games; _selectedGameId = selected; _players = players; _loading = false; });
+      setState(() { _games = games; _selectedGameId = selected; _players = players; _loading = false; _loadError = null; });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível atualizar os jogos: ' + e.toString())));
+      setState(() { _loading = false; _loadError = e.toString(); });
     }
   }
 
@@ -225,27 +225,30 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
   @override
   Widget build(BuildContext context) => Card(
     color: _gamePanel, margin: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-    child: ExpansionTile(
-      leading: const Icon(Icons.sports_esports, color: _gamePurple),
-      title: const Text('Jogos da sala', style: TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: const Text('Jogue enquanto continua conversando', style: TextStyle(fontSize: 11, color: Colors.white60)),
-      children: [Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FilledButton.icon(onPressed: _busy ? null : _createTicTacToe,
-            icon: const Icon(Icons.add), label: const Text('Criar Jogo da Velha')),
-          const SizedBox(height: 8),
-          const Text('Outros jogos planejados', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white70)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final name in ['UNO', 'Ludo', 'Dominó', 'Damas', 'Xadrez', 'Memória'])
-              Chip(avatar: const Icon(Icons.lock_outline, size: 14), label: Text(name),
-                visualDensity: VisualDensity.compact, backgroundColor: const Color(0xFF241C30)),
-          ]),
-          const SizedBox(height: 8),
-          if (_loading) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
-          else if (_games.isEmpty) const Text('Ainda não há partidas nesta sala.', style: TextStyle(color: Colors.white54, fontSize: 12))
-          else ..._games.map(_gameCard),
-        ]))],
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: const [Icon(Icons.sports_esports, color: _gamePurple), SizedBox(width: 8),
+          Expanded(child: Text('Jogos da sala', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)))]),
+        const SizedBox(height: 4),
+        const Text('Jogue enquanto continua conversando por voz.', style: TextStyle(fontSize: 11, color: Colors.white60)),
+        const SizedBox(height: 10),
+        FilledButton.icon(onPressed: _busy ? null : _createTicTacToe, icon: const Icon(Icons.add), label: const Text('Criar Jogo da Velha')),
+        const SizedBox(height: 8),
+        const Text('Outros jogos serão liberados após implementação.', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final name in ['UNO', 'Ludo', 'Dominó', 'Damas', 'Xadrez', 'Memória'])
+            Chip(avatar: const Icon(Icons.lock_outline, size: 14), label: Text(name), visualDensity: VisualDensity.compact, backgroundColor: const Color(0xFF241C30)),
+        ]),
+        const SizedBox(height: 8),
+        if (_loading) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+        else if (_loadError != null) Column(children: [
+          Text('Falha ao carregar jogos: ' + _loadError!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+          TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Tentar novamente')),
+        ])
+        else if (_games.isEmpty) const Text('Ainda não há partidas nesta sala.', style: TextStyle(color: Colors.white54, fontSize: 12))
+        else ..._games.map(_gameCard),
+      ]),
     ),
   );
-}
