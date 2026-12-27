@@ -200,7 +200,7 @@ class _FeedPageState extends State<FeedPage> {
   }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .select('id, author_id, content, media_url, created_at, post_likes(user_id), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -226,19 +226,20 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   Future<void> commentOnPost(String postId) async {
-    final input = TextEditingController();
+    String content = '';
     final messenger = ScaffoldMessenger.of(context);
-    final content = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+    final result = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Comentar publicação'),
-      content: TextField(controller: input, autofocus: true, maxLines: 3, maxLength: 2000,
+      content: TextField(autofocus: true, maxLines: 3, maxLength: 2000,
+        onChanged: (value) => content = value,
         decoration: const InputDecoration(hintText: 'Escreva um comentário')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Enviar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, content.trim()), child: const Text('Enviar')),
       ],
     ));
-    input.dispose();
-    if (content == null || content.isEmpty) return;
+    if (result == null || result.isEmpty) return;
+    content = result;
     try {
       await Supabase.instance.client.from('post_comments').insert({
         'post_id': postId, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'content': content,
@@ -309,20 +310,43 @@ class _FeedPageState extends State<FeedPage> {
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
                   if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Text('Não foi possível carregar a foto.')))),
-                  Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
+                  Row(children: [
+                    const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent),
+                    const SizedBox(width: 5),
+                    Text('${(post['post_likes'] as List? ?? []).length} curtidas'),
+                  ]),
                 ]),
                 trailing: Wrap(children: [
                   if (post['author_id'] == Supabase.instance.client.auth.currentUser!.id)
                     IconButton(tooltip: 'Excluir publicação', icon: const Icon(Icons.delete_outline), onPressed: () => deletePost(post['id'].toString())),
-                  IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
-                    try {
-                      await Supabase.instance.client.from('post_likes').upsert({
-                        'post_id': post['id'], 'user_id': Supabase.instance.client.auth.currentUser!.id,
-                      }, onConflict: 'post_id,user_id');
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
-                    } catch (e) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
-                    }
+                  Builder(builder: (buttonContext) {
+                    final likes = List<Map<String, dynamic>>.from(post['post_likes'] as List? ?? []);
+                    final userId = Supabase.instance.client.auth.currentUser!.id;
+                    final liked = likes.any((like) => like['user_id'] == userId);
+                    return IconButton(
+                      tooltip: liked ? 'Retirar curtida' : 'Curtir',
+                      icon: Icon(liked ? Icons.favorite : Icons.favorite_border,
+                        color: liked ? Colors.pinkAccent : null),
+                      onPressed: () async {
+                        try {
+                          final db = Supabase.instance.client;
+                          if (liked) {
+                            await db.from('post_likes').delete()
+                              .eq('post_id', post['id']).eq('user_id', userId);
+                          } else {
+                            await db.from('post_likes').insert({
+                              'post_id': post['id'], 'user_id': userId,
+                            });
+                          }
+                          if (buttonContext.mounted) setState(() {});
+                        } catch (e) {
+                          if (buttonContext.mounted) {
+                            ScaffoldMessenger.of(buttonContext).showSnackBar(
+                              SnackBar(content: Text('Falha ao atualizar curtida: $e')));
+                          }
+                        }
+                      },
+                    );
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
@@ -378,18 +402,18 @@ class _RoomsPageState extends State<RoomsPage> {
             trailing: room['owner_id'] == Supabase.instance.client.auth.currentUser!.id
               ? PopupMenuButton<String>(
                   onSelected: (value) async {
-                    final input = TextEditingController();
                     final setPassword = value == 'lock';
+                    String enteredPassword = '';
                     final password = setPassword ? await showDialog<String>(context: context, builder: (c) => AlertDialog(
                       title: const Text('Trancar sala'),
-                      content: TextField(controller: input, autofocus: true, keyboardType: TextInputType.number,
-                        maxLength: 6, obscureText: true, decoration: const InputDecoration(labelText: 'Senha de seis números')),
+                      content: TextField(autofocus: true, keyboardType: TextInputType.number,
+                        maxLength: 6, obscureText: true, onChanged: (v) => enteredPassword = v,
+                        decoration: const InputDecoration(labelText: 'Senha de seis números')),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
-                        FilledButton(onPressed: () => Navigator.pop(c, input.text), child: const Text('Salvar')),
+                        FilledButton(onPressed: () => Navigator.pop(c, enteredPassword), child: const Text('Salvar')),
                       ],
                     )) : '';
-                    input.dispose();
                     if (setPassword && (password == null || !RegExp(r'^[0-9]{6}$').hasMatch(password))) {
                       if (password != null && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A senha precisa ter exatamente seis números.')));
                       return;
@@ -418,17 +442,17 @@ class _RoomsPageState extends State<RoomsPage> {
               try {
                 String? roomPassword;
                 if (room['is_locked'] == true && room['owner_id'] != db.auth.currentUser!.id) {
-                  final input = TextEditingController();
+                  String enteredPassword = '';
                   roomPassword = await showDialog<String>(context: context, builder: (c) => AlertDialog(
                     title: const Text('Sala trancada'),
-                    content: TextField(controller: input, autofocus: true, keyboardType: TextInputType.number,
-                      maxLength: 6, obscureText: true, decoration: const InputDecoration(labelText: 'Digite a senha de seis números')),
+                    content: TextField(autofocus: true, keyboardType: TextInputType.number,
+                      maxLength: 6, obscureText: true, onChanged: (v) => enteredPassword = v,
+                      decoration: const InputDecoration(labelText: 'Digite a senha de seis números')),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
-                      FilledButton(onPressed: () => Navigator.pop(c, input.text), child: const Text('Entrar')),
+                      FilledButton(onPressed: () => Navigator.pop(c, enteredPassword), child: const Text('Entrar')),
                     ],
                   ));
-                  input.dispose();
                   if (roomPassword == null) return;
                 }
                 await db.rpc('join_voice_room', params: {'p_room_id': roomId, 'p_password': roomPassword});
@@ -560,16 +584,16 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 
   Future<void> inviteUser() async {
-    final input = TextEditingController();
+    String enteredUsername = '';
     final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Convidar para a sala'),
-      content: TextField(controller: input, autofocus: true, decoration: const InputDecoration(labelText: 'Nome de usuário')),
+      content: TextField(autofocus: true, onChanged: (v) => enteredUsername = v,
+        decoration: const InputDecoration(labelText: 'Nome de usuário')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Convidar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, enteredUsername.trim()), child: const Text('Convidar')),
       ],
     ));
-    input.dispose();
     if (username == null || username.isEmpty) return;
     try {
       await Supabase.instance.client.rpc('invite_user_to_room', params: {'p_room_id': widget.roomId, 'p_username': username});
