@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'social_services.dart';
+import 'profile_page.dart';
 
 class SocialHubPage extends StatefulWidget {
   const SocialHubPage({super.key});
