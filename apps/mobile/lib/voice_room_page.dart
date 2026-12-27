@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use, unnecessary_brace_in_string_interps
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
