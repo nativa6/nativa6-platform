@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:livekit_client/livekit_client.dart';
+import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Live multi-user voice room powered by LiveKit.
@@ -59,13 +59,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         throw Exception('O servidor não retornou os dados de conexão.');
       }
 
-      room = Room();
-      await room.connect(
-        serverUrl,
-        participantToken,
-        roomOptions: RoomOptions(adaptiveStream: true, dynacast: true),
-      );
-      await room.localParticipant.setMicrophoneEnabled(true);
+      room = Room(roomOptions: RoomOptions(adaptiveStream: true, dynacast: true));
+      await room.connect(serverUrl, participantToken);
+      final localParticipant = room.localParticipant;
+      if (localParticipant == null) {
+        throw StateError('O participante local não foi inicializado após a conexão.');
+      }
+      await localParticipant.setMicrophoneEnabled(true);
 
       if (!mounted) {
         await room.disconnect();
@@ -92,8 +92,12 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     final room = _room;
     if (room == null || !_connected) return;
     try {
+      final localParticipant = room.localParticipant;
+      if (localParticipant == null) {
+        throw StateError('O participante local não está disponível.');
+      }
       final enable = _muted;
-      await room.localParticipant.setMicrophoneEnabled(enable);
+      await localParticipant.setMicrophoneEnabled(enable);
       if (mounted) setState(() => _muted = !enable);
     } catch (error) {
       if (mounted) {
