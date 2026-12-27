@@ -51,7 +51,7 @@ class _Nativa6AppState extends State<Nativa6App> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Nativa6',
+    title: 'Nativa6 Beta',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
@@ -345,10 +345,17 @@ class _RoomsPageState extends State<RoomsPage> {
     if (name.text.trim().isEmpty) return;
     setState(() => busy = true);
     try {
-      await Supabase.instance.client.from('rooms').insert({
-        'owner_id': Supabase.instance.client.auth.currentUser!.id,
+      final db = Supabase.instance.client;
+      final userId = db.auth.currentUser!.id;
+      final room = await db.from('rooms').insert({
+        'owner_id': userId,
         'name': name.text.trim(),
         'description': '',
+      }).select('id').single();
+      await db.from('room_members').insert({
+        'room_id': room['id'],
+        'user_id': userId,
+        'role': 'member',
       });
       name.clear();
       if (mounted) setState(() {});
@@ -382,9 +389,44 @@ class _RoomsPageState extends State<RoomsPage> {
             title: Text(room['name'].toString()),
             subtitle: Text(room['description']?.toString() ?? ''),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => RoomChatPage(roomId: room['id'].toString(), roomName: room['name'].toString()),
-            )),
+            onTap: () async {
+              final db = Supabase.instance.client;
+              final userId = db.auth.currentUser!.id;
+              final roomId = room['id'].toString();
+              try {
+                final membership = await db.from('room_members')
+                    .select('left_at')
+                    .eq('room_id', roomId)
+                    .eq('user_id', userId)
+                    .maybeSingle();
+                if (membership == null) {
+                  await db.from('room_members').insert({
+                    'room_id': roomId,
+                    'user_id': userId,
+                    'role': 'member',
+                  });
+                } else if (membership['left_at'] != null) {
+                  await db.from('room_members').delete()
+                      .eq('room_id', roomId)
+                      .eq('user_id', userId);
+                  await db.from('room_members').insert({
+                    'room_id': roomId,
+                    'user_id': userId,
+                    'role': 'member',
+                  });
+                }
+                if (!mounted) return;
+                await Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => RoomChatPage(roomId: roomId, roomName: room['name'].toString()),
+                ));
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Não foi possível entrar na sala: $e')),
+                  );
+                }
+              }
+            },
           ));
         });
       },
