@@ -40,7 +40,7 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
   @override
   void dispose() {
     final channel = _channel;
-    if (channel != null) unawaited(_db.removeChannel(channel));
+    if (channel != null) unawaited(_db.removeChannel(channel).then((_) {}));
     super.dispose();
   }
 
@@ -90,9 +90,12 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
   }
 
   Future<void> _createTicTacToe() async {
-    await _run(() => _db.rpc('create_room_game', params: {
-      'p_room_id': widget.roomId, 'p_game_type': 'tic_tac_toe',
-    }), success: 'Partida criada. Outra pessoa da sala pode entrar.');
+    await _run(() async {
+      final id = await _db.rpc('create_room_game', params: {
+        'p_room_id': widget.roomId, 'p_game_type': 'tic_tac_toe',
+      });
+      if (id != null) _selectedGameId = id.toString();
+    }, success: 'Partida criada. Outra pessoa da sala pode entrar.');
   }
 
   Future<void> _join(String gameId) async {
