@@ -36,6 +36,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   Future<void> _connect() async{
     if(_connecting||_connected)return;setState((){_connecting=true;_error=null;});Room? room;
     try{
+      await db.rpc('join_voice_room',params:{'p_room_id':widget.roomId});
       final res=await db.functions.invoke('livekit-token',body:{'room_id':widget.roomId});
       if(res.status<200||res.status>=300)throw Exception('Não foi possível obter acesso à sala.');
       final p=Map<String,dynamic>.from(res.data as Map),url=p['server_url']?.toString(),token=p['participant_token']?.toString();
@@ -52,6 +53,57 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   }
   Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});if(mounted)setState(_refresh);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
   Future<void> _unseat() async{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});if(mounted)setState(_refresh);}
+
+  Future<void> _sendGift() async {
+    try {
+      final members = await _members;
+      final recipients = members.where((m) => m['user_id'] != uid).toList();
+      if (recipients.isEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ainda não há outra pessoa na sala para receber um presente.')));
+        return;
+      }
+      final gifts = List<Map<String,dynamic>>.from(await db.from('gift_catalog').select('id,name,coin_price').eq('is_active',true).order('coin_price'));
+      if (gifts.isEmpty) throw Exception('O catálogo de presentes está vazio.');
+      String? receiver = recipients.first['user_id'].toString();
+      String? giftId = gifts.first['id'].toString();
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, updateDialog) => AlertDialog(
+        title: const Text('Enviar presente para a sala'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: receiver,
+            decoration: const InputDecoration(labelText: 'Quem vai receber'),
+            items: recipients.map((m) {
+              final profile = (m['profiles'] as Map<String,dynamic>?) ?? {};
+              return DropdownMenuItem(value: m['user_id'].toString(), child: Text((profile['username'] ?? 'Usuário').toString()));
+            }).toList(),
+            onChanged: (v) => updateDialog(() => receiver = v),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: giftId,
+            decoration: const InputDecoration(labelText: 'Presente'),
+            items: gifts.map((g) => DropdownMenuItem(value: g['id'].toString(), child: Text('${g['name']} • ${g['coin_price']} moedas'))).toList(),
+            onChanged: (v) => updateDialog(() => giftId = v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: receiver == null || giftId == null ? null : () async {
+            Navigator.pop(dialogContext);
+            await db.rpc('send_room_gift',params:{'p_room_id':widget.roomId,'p_receiver_id':receiver,'p_gift_id':giftId,'p_quantity':1});
+            if (mounted) {
+              setState(_refresh);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Presente enviado. Ranking atualizado.')));
+            }
+          }, child: const Text('Enviar')),
+        ],
+      )));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível enviar o presente: $e')));
+    }
+  }
+
   Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_voice_room',params:{'p_room_id':widget.roomId});}catch(_){}if(mounted)Navigator.of(context).pop();}
   @override void dispose(){final room=_room;if(room!=null)unawaited(room.disconnect());if(!_leaving)unawaited(db.rpc('leave_voice_room',params:{'p_room_id':widget.roomId}).catchError((_)=>null));super.dispose();}
   String _duration(int n){final h=n~/3600,m=(n%3600)~/60;return h>0?'${h}h ${m}min':'${m}min';}
@@ -62,7 +114,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       return ListTile(dense:true,leading:CircleAvatar(radius:16,backgroundImage:a==null?null:NetworkImage(a),child:a==null?Text('${e.key+1}'):null),title:Text((p['username']??'Usuário').toString()),trailing:Text(time?_duration((r['seconds'] as num?)?.toInt()??0):'${r['contributed_coins']??0} moedas'));
     }).toList());});
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.roomName),actions:[IconButton(onPressed:()=>setState(_refresh),icon:const Icon(Icons.refresh))]),body:ListView(padding:const EdgeInsets.all(16),children:[
-    Row(children:[Icon(_connected?Icons.graphic_eq:Icons.hourglass_top,color:const Color(0xFF9B6BFF)),const SizedBox(width:8),Expanded(child:Text(_connecting?'Conectando...':_connected?'Conectado à sala':'Áudio desconectado')),if(_connected)IconButton(onPressed:_toggleMic,icon:Icon(_muted?Icons.mic_off:Icons.mic)),if(_connected)IconButton(onPressed:_leave,icon:const Icon(Icons.call_end,color:Colors.redAccent))]),
+    Row(children:[Icon(_connected?Icons.graphic_eq:Icons.hourglass_top,color:const Color(0xFF9B6BFF)),const SizedBox(width:8),Expanded(child:Text(_connecting?'Conectando...':_connected?'Conectado à sala':'Áudio desconectado')),if(_connected)IconButton(onPressed:_sendGift,tooltip:'Enviar presente',icon:const Icon(Icons.card_giftcard)),if(_connected)IconButton(onPressed:_toggleMic,icon:Icon(_muted?Icons.mic_off:Icons.mic)),if(_connected)IconButton(onPressed:_leave,icon:const Icon(Icons.call_end,color:Colors.redAccent))]),
     if(_connecting)const LinearProgressIndicator(),if(_error!=null)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[Text(_error!,textAlign:TextAlign.center),TextButton(onPressed:_connect,child:const Text('Tentar novamente'))]))),
     const SizedBox(height:12),Text('Cadeiras de voz',style:Theme.of(context).textTheme.titleLarge),
     FutureBuilder<List<Map<String,dynamic>>>(future:_members,builder:(c,s){
