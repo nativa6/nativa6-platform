@@ -471,6 +471,91 @@ class _RoomChatPageState extends State<RoomChatPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<bool> canManageRoom() async {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser!.id;
+    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
+    if (room?['owner_id'] == uid) return true;
+    final member = await db.from('room_members').select('role')
+      .eq('room_id', widget.roomId).eq('user_id', uid).isFilter('left_at', null).maybeSingle();
+    return member?['role'] == 'moderator';
+  }
+
+  Future<void> clearMessages() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('Limpar mensagens da sala?'),
+      content: const Text('As mensagens desta sala serão apagadas para todos.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Limpar')),
+      ],
+    ));
+    if (confirmed != true) return;
+    try {
+      final count = await Supabase.instance.client.rpc('clear_room_messages', params: {'p_room_id': widget.roomId});
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count mensagem(ns) apagada(s).')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível limpar: $e')));
+    }
+  }
+
+  Future<void> openMemberOptions(String userId, String username) async {
+    final db = Supabase.instance.client;
+    final currentId = db.auth.currentUser!.id;
+    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
+    final ownerId = room?['owner_id']?.toString();
+    final actor = await db.from('room_members').select('role')
+      .eq('room_id', widget.roomId).eq('user_id', currentId).isFilter('left_at', null).maybeSingle();
+    final target = await db.from('room_members').select('role,is_silenced')
+      .eq('room_id', widget.roomId).eq('user_id', userId).isFilter('left_at', null).maybeSingle();
+    final isOwner = ownerId == currentId;
+    final isAdmin = actor?['role'] == 'moderator';
+    final targetRole = target?['role']?.toString();
+    final isSilenced = target?['is_silenced'] == true;
+    if (!mounted) return;
+    final action = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(title: Text('@$username'), subtitle: const Text('Perfil e opções da sala')),
+        ListTile(leading: const Icon(Icons.person_outline), title: const Text('Ver perfil'),
+          onTap: () => Navigator.pop(c, 'profile')),
+        if (userId != ownerId && targetRole != null && (isOwner || isAdmin)) ...[
+          if (isOwner)
+            ListTile(leading: Icon(targetRole == 'moderator' ? Icons.remove_moderator : Icons.admin_panel_settings),
+              title: Text(targetRole == 'moderator' ? 'Retirar cargo de ADM' : 'Dar cargo de ADM'),
+              onTap: () => Navigator.pop(c, targetRole == 'moderator' ? 'demote_admin' : 'promote_admin')),
+          if (targetRole != 'moderator' || isOwner)
+            ListTile(leading: Icon(isSilenced ? Icons.volume_up : Icons.volume_off),
+              title: Text(isSilenced ? 'Remover silêncio' : 'Silenciar'),
+              onTap: () => Navigator.pop(c, isSilenced ? 'unsilence' : 'silence')),
+          if (targetRole != 'moderator' || isOwner)
+            ListTile(leading: const Icon(Icons.person_remove, color: Colors.redAccent),
+              title: const Text('Remover da sala'),
+              onTap: () => Navigator.pop(c, 'remove')),
+        ],
+      ],
+    )));
+    if (action == null || !mounted) return;
+    if (action == 'profile') {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: userId)));
+      return;
+    }
+    try {
+      await db.rpc('manage_room_member', params: {
+        'p_room_id': widget.roomId, 'p_target_user_id': userId, 'p_action': action,
+      });
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ação aplicada à pessoa na sala.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível aplicar a ação: $e')));
+    }
+  }
+
   Future<void> inviteUser() async {
     final input = TextEditingController();
     final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
@@ -523,6 +608,9 @@ class _RoomChatPageState extends State<RoomChatPage> {
     appBar: AppBar(
       title: Text(widget.roomName),
       actions: [
+        FutureBuilder<bool>(future: canManageRoom(), builder: (context, snapshot) => snapshot.data == true
+          ? IconButton(tooltip: 'Limpar mensagens', icon: const Icon(Icons.delete_sweep_outlined), onPressed: clearMessages)
+          : const SizedBox.shrink()),
         IconButton(tooltip: 'Convidar usuário', icon: const Icon(Icons.person_add_alt_1), onPressed: inviteUser),
         IconButton(
           tooltip: 'Entrar na conversa por voz',
@@ -552,7 +640,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
             return ListTile(leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
               title: Text(msg['content'].toString()),
               subtitle: Text('@${profile?['username'] ?? 'usuário'}'),
-              onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))));
+              onTap: profile?['id'] == null ? null : () => openMemberOptions(profile!['id'].toString(), (profile['username'] ?? 'usuário').toString()));
           });
         },
       )),
