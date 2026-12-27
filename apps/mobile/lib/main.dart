@@ -196,6 +196,7 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> commentOnPost(String postId) async {
     final input = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     final content = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Comentar publicação'),
       content: TextField(controller: input, autofocus: true, maxLines: 3, maxLength: 2000,
@@ -211,9 +212,9 @@ class _FeedPageState extends State<FeedPage> {
       await Supabase.instance.client.from('post_comments').insert({
         'post_id': postId, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'content': content,
       });
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Comentário enviado.')));
+      if (mounted) messenger.showSnackBar(const SnackBar(content: Text('Comentário enviado.')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao comentar: $e')));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text('Falha ao comentar: $e')));
     }
   }
 
@@ -262,7 +263,7 @@ class _FeedPageState extends State<FeedPage> {
                 leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
                 subtitle: Text(post['content'].toString()),
-                trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                trailing: Wrap(children: [
                   IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
                     try {
                       await Supabase.instance.client.from('post_likes').upsert({
