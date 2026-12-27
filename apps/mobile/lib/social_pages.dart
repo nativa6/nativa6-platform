@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'social_services.dart';
@@ -43,7 +45,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,decoration:InputDecoration(hintText:'Buscar pessoas',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:reload,icon:const Icon(Icons.arrow_forward))),onSubmitted:(_)=>reload())),
     Expanded(child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,s){
       if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
-      if(s.hasError)return Center(child:Text('Falha na busca: ${s.error}'));
+      if(s.hasError) { return Center(child:Text('Falha na busca: ${s.error}')); }
       final rows=s.data??[];
       if(rows.isEmpty)return const Center(child:Text('Nenhuma pessoa encontrada.'));
       return ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
@@ -81,7 +83,7 @@ class ConversationsTab extends StatefulWidget {
 class _ConversationsTabState extends State<ConversationsTab>{
  late Future<List<Map<String,dynamic>>> future;
  @override void initState(){super.initState();future=widget.service.conversations();}
- @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const Center(child:Text('Suas conversas aparecerão aqui.'));return ListView(children:rows.map((r){final conv=r['conversations'] as Map<String,dynamic>?;final id=r['conversation_id'].toString();return ListTile(leading:const CircleAvatar(child:Icon(Icons.chat)),title:Text((conv?['title']??'Conversa privada').toString()),subtitle:Text('Toque para abrir o histórico'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:id,title:(conv?['title']??'Conversa').toString(),service:widget.service)));}).toList());});
+ @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const Center(child:Text('Suas conversas aparecerão aqui.'));return ListView(children:rows.map((r){final conv=r['conversations'] as Map<String,dynamic>?;final id=r['conversation_id'].toString();return ListTile(leading:const CircleAvatar(child:Icon(Icons.chat)),title:Text((conv?['title']??'Conversa privada').toString()),subtitle:Text('Toque para abrir o histórico'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:id,title:(conv?['title']??'Conversa').toString(),service:widget.service))));}).toList());});
 }
 
 class DirectChatPage extends StatefulWidget {
