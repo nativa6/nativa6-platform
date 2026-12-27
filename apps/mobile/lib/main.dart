@@ -1,3 +1,7 @@
+// Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
+// Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -361,7 +365,7 @@ class _RoomsPageState extends State<RoomsPage> {
   @override
   Widget build(BuildContext context) => Column(children: [
     Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-      Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da nova sala'))),
+      Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala de texto'))),
       IconButton(onPressed: busy ? null : createRoom, icon: const Icon(Icons.add_circle, color: violet)),
     ])),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
@@ -374,7 +378,7 @@ class _RoomsPageState extends State<RoomsPage> {
         return ListView.builder(itemCount: rooms.length, itemBuilder: (context, index) {
           final room = rooms[index];
           return Card(child: ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.headphones)),
+            leading: const CircleAvatar(child: Icon(Icons.forum_rounded)),
             title: Text(room['name'].toString()),
             subtitle: Text(room['description']?.toString() ?? ''),
             trailing: const Icon(Icons.chevron_right),
