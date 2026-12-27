@@ -79,6 +79,7 @@ class _LoginPageState extends State<LoginPage> {
         await auth.signUp(
           email: email.text.trim(),
           password: password.text,
+          emailRedirectTo: 'nativa6://login-callback/',
           data: {
             'username': username.text.trim().toLowerCase().replaceAll(' ', '_'),
             'display_name': displayName.text.trim(),
