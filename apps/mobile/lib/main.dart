@@ -28,7 +28,13 @@ class Nativa6App extends StatelessWidget {
       scaffoldBackgroundColor: const Color(0xFF100D16),
       useMaterial3: true,
     ),
-undefined  const AuthGate({super.key});
+    home: const AuthGate(),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
   @override
   Widget build(BuildContext context) {
     final client = Supabase.instance.client;
