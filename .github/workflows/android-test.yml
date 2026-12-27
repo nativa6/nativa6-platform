@@ -29,18 +29,21 @@ jobs:
           from pathlib import Path
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
-          activity_end = "            </activity>"
-          intent_filter = """                <intent-filter>
+          import re
+          from pathlib import Path
+          manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          intent_filter = """    <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
                           <category android:name="android.intent.category.DEFAULT" />
                           <category android:name="android.intent.category.BROWSABLE" />
                           <data android:scheme="nativa6" android:host="login-callback" />
                       </intent-filter>
           """
-          if activity_end not in source:
-              raise SystemExit("Não foi possível localizar o fechamento da activity no AndroidManifest.xml")
           if 'android:scheme="nativa6"' not in source:
-              source = source.replace(activity_end, intent_filter + activity_end, 1)
+              source, count = re.subn(r"</activity>", intent_filter + "</activity>", source, count=1)
+              if count != 1:
+                  raise SystemExit("Manifesto Android sem fechamento de activity; deep link não aplicado.")
           manifest.write_text(source)
           PY
       - name: Install dependencies
