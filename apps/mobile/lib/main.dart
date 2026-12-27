@@ -1,6 +1,6 @@
 // Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
 // Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
-// ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
