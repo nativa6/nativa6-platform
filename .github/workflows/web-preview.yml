@@ -1,0 +1,60 @@
+name: Nativa6 Web preview
+
+on:
+  push:
+    branches: [feature/livekit-voice-rooms]
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/web-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nativa6-web-preview
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Flutter Web platform files
+        working-directory: apps/mobile
+        run: flutter create --project-name nativa6_mobile --platforms web .
+
+      - name: Install dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Build Web
+        working-directory: apps/mobile
+        run: flutter build web --release --base-href "/nativa6-platform/"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Web artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/mobile/build/web
+
+      - name: Deploy Web preview
+        id: deployment
+        uses: actions/deploy-pages@v4
