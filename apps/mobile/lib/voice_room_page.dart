@@ -45,7 +45,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   }
   Future<void> _toggleMic() async{
     final room=_room;if(room==null||!_connected)return;
-    try{final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.from('room_members').update({'mic_muted':!enable}).eq('room_id',widget.roomId).eq('user_id',uid);if(mounted)setState(()=>_muted=!enable);_refresh();}
+    try{final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha no microfone: $e')));}
   }
   Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});if(mounted)setState(_refresh);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
