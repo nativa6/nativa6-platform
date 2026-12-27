@@ -219,14 +219,14 @@ class PublicProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Perfil público')),
-    body: FutureBuilder<Map<String, dynamic>>(
-      future: Supabase.instance.client.from('public_profiles')
-        .select('id, username, display_name, avatar_url, bio, country, age, gender, city, interests, relationship_status, languages')
-        .eq('id', userId).single(),
+    body: FutureBuilder<dynamic>(
+      future: Supabase.instance.client.rpc('get_public_profile', params: {'p_user_id': userId}),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError || !snapshot.hasData) return Center(child: Text('Não foi possível abrir o perfil: ' + (snapshot.error?.toString() ?? 'indisponível')));
-        final p = snapshot.data!;
+        final rows = snapshot.data;
+        if (rows is! List || rows.isEmpty) return const Center(child: Text('Perfil indisponível.'));
+        final p = Map<String, dynamic>.from(rows.first as Map);
         final avatar = p['avatar_url']?.toString();
         final interests = p['interests'] is List ? (p['interests'] as List).join(' • ') : '';
         final languages = p['languages'] is List ? (p['languages'] as List).join(', ') : '';
