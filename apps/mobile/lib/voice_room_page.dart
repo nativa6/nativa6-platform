@@ -41,8 +41,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       if(res.status<200||res.status>=300)throw Exception('Não foi possível obter acesso à sala.');
       final p=Map<String,dynamic>.from(res.data as Map),url=p['server_url']?.toString(),token=p['participant_token']?.toString();
       if(url==null||url.isEmpty||token==null||token.isEmpty)throw Exception('Dados de conexão ausentes.');
-      room=Room(roomOptions:RoomOptions(adaptiveStream:true,dynacast:true));await room.connect(url,token);await room.localParticipant!.setMicrophoneEnabled(true);
-      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=false;});
+      final canPublish=p['can_publish']!=false;
+      room=Room(roomOptions:RoomOptions(adaptiveStream:true,dynacast:true));await room.connect(url,token);if(canPublish)await room.localParticipant!.setMicrophoneEnabled(true);
+      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=!canPublish;});
     }catch(e){if(room!=null)await room.disconnect();if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_connecting=false);}
   }
