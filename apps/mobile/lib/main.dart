@@ -3,51 +3,20 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
+const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
 const violet = Color(0xFF9B6BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());
 }
 
-class Nativa6App extends StatefulWidget {
+class Nativa6App extends StatelessWidget {
   const Nativa6App({super.key});
-  @override
-  State<Nativa6App> createState() => _Nativa6AppState();
-}
-
-class _Nativa6AppState extends State<Nativa6App> {
-  bool loading = true;
-  bool connected = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _restore();
-  }
-
-  Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = prefs.getString('nativa6_publishable_key');
-    if (key != null && key.isNotEmpty) {
-      try {
-        await Supabase.initialize(url: projectUrl, publishableKey: key);
-        connected = true;
-      } catch (_) {}
-    }
-    if (mounted) setState(() => loading = false);
-  }
-
-  Future<void> _connect(String key) async {
-    await Supabase.initialize(url: projectUrl, publishableKey: key.trim());
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('nativa6_publishable_key', key.trim());
-    if (mounted) setState(() => connected = true);
-  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -59,76 +28,7 @@ class _Nativa6AppState extends State<Nativa6App> {
       scaffoldBackgroundColor: const Color(0xFF100D16),
       useMaterial3: true,
     ),
-    home: loading
-        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-        : connected
-            ? const AuthGate()
-            : SetupPage(onConnect: _connect),
-  );
-}
-
-class SetupPage extends StatefulWidget {
-  const SetupPage({super.key, required this.onConnect});
-  final Future<void> Function(String) onConnect;
-  @override
-  State<SetupPage> createState() => _SetupPageState();
-}
-
-class _SetupPageState extends State<SetupPage> {
-  final keyController = TextEditingController();
-  String? error;
-  bool busy = false;
-
-  @override
-  void dispose() {
-    keyController.dispose();
-    super.dispose();
-  }
-
-  Future<void> submit() async {
-    setState(() { busy = true; error = null; });
-    try {
-      if (keyController.text.trim().isEmpty) {
-        throw Exception('Informe a publishable key do Supabase.');
-      }
-      await widget.onConnect(keyController.text);
-    } catch (_) {
-      if (mounted) setState(() => error = 'Não foi possível conectar. Confira a chave pública.');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.forum_rounded, size: 68, color: violet),
-        const SizedBox(height: 12),
-        const Text('NATIVA6', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 3)),
-        const SizedBox(height: 8),
-        const Text('Conectar ao banco de testes'),
-        const SizedBox(height: 24),
-        TextField(controller: keyController, obscureText: true,
-          decoration: const InputDecoration(labelText: 'Publishable key do Supabase')),
-        if (error != null) Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(error!, style: const TextStyle(color: Colors.redAccent)),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: busy ? null : submit,
-          child: busy ? const CircularProgressIndicator() : const Text('Conectar')),
-        const SizedBox(height: 12),
-        const Text('Não use service_role nem chave secreta neste aplicativo.',
-          textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
-      ]),
-    )),
-  );
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+undefined  const AuthGate({super.key});
   @override
   Widget build(BuildContext context) {
     final client = Supabase.instance.client;
