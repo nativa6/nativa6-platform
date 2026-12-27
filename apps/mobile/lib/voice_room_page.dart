@@ -11,15 +11,15 @@ class VoiceRoomPage extends StatefulWidget {
   @override State<VoiceRoomPage> createState()=>_VoiceRoomPageState();
 }
 class _VoiceRoomPageState extends State<VoiceRoomPage>{
-  Room? _room; bool _connecting=false,_connected=false,_muted=false,_leaving=false; String? _error; int _chairs=8;
+  Room? _room; bool _connecting=false,_connected=false,_muted=true,_leaving=false; String? _error; int _chairs=8; Set<int> _lockedSeats=<int>{}; bool _canManageSeats=false;
   late Future<List<Map<String,dynamic>>> _members,_times,_contributors;
   SupabaseClient get db=>Supabase.instance.client; String get uid=>db.auth.currentUser!.id;
   @override void initState(){super.initState();_refresh();_connect();}
   void _refresh(){
-    _members=db.from('room_members').select('user_id,seat_number,mic_muted,profiles!room_members_user_id_fkey(username,avatar_url)').eq('room_id',widget.roomId).isFilter('left_at',null).order('joined_at');
+    _members=db.from('room_members').select('user_id,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(username,avatar_url)').eq('room_id',widget.roomId).isFilter('left_at',null).order('joined_at');
     _times=_loadTimes();
     _contributors=db.from('room_contributions').select('user_id,contributed_coins,profiles!room_contributions_user_id_fkey(username,avatar_url)').eq('room_id',widget.roomId).order('contributed_coins',ascending:false).limit(10);
-    db.from('rooms').select('chair_count').eq('id',widget.roomId).maybeSingle().then((r){if(mounted&&r!=null)setState(()=>_chairs=(r['chair_count'] as num?)?.toInt()??8);});
+    db.from('rooms').select('chair_count,locked_seats,owner_id').eq('id',widget.roomId).maybeSingle().then((r) async { if(!mounted||r==null)return; final role=await db.from('room_members').select('role').eq('room_id',widget.roomId).eq('user_id',uid).isFilter('left_at',null).maybeSingle(); if(!mounted)return; setState((){_chairs=(r['chair_count'] as num?)?.toInt()??8;_lockedSeats=Set<int>.from((r['locked_seats'] as List? ?? []).map((x)=>(x as num).toInt()));_canManageSeats=r['owner_id']==uid||role?['role']=='moderator';}); });
   }
   Future<List<Map<String,dynamic>>> _loadTimes() async{
     final rows=await db.from('room_visit_sessions').select('user_id,joined_at,left_at,duration_seconds,profiles!room_visit_sessions_user_id_fkey(username,avatar_url)').eq('room_id',widget.roomId);
@@ -41,18 +41,20 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       final p=Map<String,dynamic>.from(res.data as Map),url=p['server_url']?.toString(),token=p['participant_token']?.toString();
       if(url==null||url.isEmpty||token==null||token.isEmpty)throw Exception('Dados de conexão ausentes.');
       final canPublish=p['can_publish']!=false;
-      room=Room(roomOptions:RoomOptions(adaptiveStream:true,dynacast:true));await room.connect(url,token);if(canPublish)await room.localParticipant!.setMicrophoneEnabled(true);
-      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=!canPublish;});
+      room=Room(roomOptions:RoomOptions(adaptiveStream:true,dynacast:true));await room.connect(url,token);
+      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=true;});
     }catch(e){if(room!=null)await room.disconnect();if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_connecting=false);}
   }
   Future<void> _toggleMic() async{
     final room=_room;if(room==null||!_connected)return;
-    try{final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
+    try{final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;if(mine==null||mine['seat_number']==null)throw Exception('Suba em uma cadeira para liberar o microfone.');if(mine['is_silenced']==true)throw Exception('Seu microfone está bloqueado pela moderação.');final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha no microfone: $e')));}
   }
-  Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});if(mounted)setState(_refresh);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
-  Future<void> _unseat() async{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});if(mounted)setState(_refresh);}
+  Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});final room=_room;if(room!=null&&_connected){await room.localParticipant!.setMicrophoneEnabled(true);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':false});}if(mounted){setState(()=>_muted=false);_refresh();}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
+  Future<void> _unseat() async{final room=_room;if(room!=null)await room.localParticipant!.setMicrophoneEnabled(false);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});if(mounted){setState(()=>_muted=true);_refresh();}}
+  Future<void> _toggleSeatLock(int n) async{try{final lock=!_lockedSeats.contains(n);await db.rpc('set_room_seat_lock',params:{'p_room_id':widget.roomId,'p_seat_number':n,'p_locked':lock});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
+  Future<void> _setChairCount(int count) async{try{await db.rpc('set_room_chair_count',params:{'p_room_id':widget.roomId,'p_count':count});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
 
   Future<void> _sendGift() async {
     try {
@@ -104,7 +106,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
     }
   }
 
-  Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});}catch(_){}if(mounted)Navigator.of(context).pop();}
+  Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});}catch(_){}if(mounted)setState((){_connected=false;_muted=true;_leaving=false;});}
   @override void dispose(){final room=_room;if(room!=null)unawaited(room.disconnect());super.dispose();}
   String _duration(int n){final h=n~/3600,m=(n%3600)~/60;return h>0?'${h}h ${m}min':'${m}min';}
   Widget _ranking(Future<List<Map<String,dynamic>>> f,{required bool time})=>FutureBuilder<List<Map<String,dynamic>>>(future:f,builder:(c,s){
@@ -113,26 +115,49 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
     return Column(children:rows.asMap().entries.map((e){final r=e.value;final p=(r['profiles'] as Map<String,dynamic>?)??{};final a=p['avatar_url']?.toString();
       return ListTile(dense:true,leading:CircleAvatar(radius:16,backgroundImage:a==null?null:NetworkImage(a),child:a==null?Text('${e.key+1}'):null),title:Text((p['username']??'Usuário').toString()),trailing:Text(time?_duration((r['seconds'] as num?)?.toInt()??0):'${r['contributed_coins']??0} moedas'));
     }).toList());});
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.roomName),actions:[IconButton(onPressed:()=>setState(_refresh),icon:const Icon(Icons.refresh))]),body:ListView(padding:const EdgeInsets.all(16),children:[
-    Row(children:[Icon(_connected?Icons.graphic_eq:Icons.hourglass_top,color:const Color(0xFF9B6BFF)),const SizedBox(width:8),Expanded(child:Text(_connecting?'Conectando...':_connected?'Conectado à sala':'Áudio desconectado')),if(_connected)IconButton(onPressed:_sendGift,tooltip:'Enviar presente',icon:const Icon(Icons.card_giftcard)),if(_connected)IconButton(onPressed:_toggleMic,icon:Icon(_muted?Icons.mic_off:Icons.mic)),if(_connected)IconButton(onPressed:_leave,icon:const Icon(Icons.call_end,color:Colors.redAccent))]),
-    if(_connecting)const LinearProgressIndicator(),if(_error!=null)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[Text(_error!,textAlign:TextAlign.center),TextButton(onPressed:_connect,child:const Text('Tentar novamente'))]))),
-    const SizedBox(height:12),Text('Cadeiras de voz',style:Theme.of(context).textTheme.titleLarge),
-    FutureBuilder<List<Map<String,dynamic>>>(future:_members,builder:(c,s){
-      if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Falha ao carregar cadeiras: ${s.error}');
-      final members=s.data??[];final occupied=<int,Map<String,dynamic>>{};for(final m in members){final n=(m['seat_number'] as num?)?.toInt();if(n!=null)occupied[n]=m;}
-      final mine=members.where((m)=>m['user_id']==uid).firstOrNull;
-      return Column(children:[
-        GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:_chairs,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:2.2,crossAxisSpacing:10,mainAxisSpacing:10),itemBuilder:(c,i){
-          final n=i+1,m=occupied[n],p=(m?['profiles'] as Map<String,dynamic>?)??{},own=m?['user_id']==uid;
-          return OutlinedButton(onPressed:m==null?()=>_take(n):(own?_unseat:null),style:OutlinedButton.styleFrom(side:BorderSide(color:own?const Color(0xFF9B6BFF):Colors.white24)),child:Row(children:[
-            Icon(m==null?Icons.event_seat_outlined:Icons.person,size:22),const SizedBox(width:6),Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Cadeira ${n}',style:const TextStyle(fontSize:11)),Text(m==null?'Livre':(p['username']??'Usuário').toString(),maxLines:1,overflow:TextOverflow.ellipsis)])),if(m?['mic_muted']==true)const Icon(Icons.mic_off,size:16)
-          ]));
-        }),
-        if(mine!=null&&mine['seat_number']==null)TextButton.icon(onPressed:(){final free=List.generate(_chairs,(i)=>i+1).firstWhere((n)=>!occupied.containsKey(n),orElse:()=>0);if(free>0)_take(free);},icon:const Icon(Icons.event_seat),label:const Text('Subir em uma cadeira')),
-        Text('${members.length} pessoa(s) na sala',style:Theme.of(context).textTheme.bodySmall)
-      ]);
-    }),
-    const Divider(height:28),Text('Ranking de contribuintes',style:Theme.of(context).textTheme.titleLarge),_ranking(_contributors,time:false),
-    const Divider(height:28),Text('Ranking de tempo na sala',style:Theme.of(context).textTheme.titleLarge),_ranking(_times,time:true)
-  ]));
+  @override Widget build(BuildContext context)=>Container(
+    margin: const EdgeInsets.fromLTRB(12,8,12,4),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color:const Color(0xFF191324),borderRadius:BorderRadius.circular(18),border:Border.all(color:const Color(0xFF6D43A8).withOpacity(.65))),
+    child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        const Icon(Icons.graphic_eq,color:Color(0xFFB78AFF)),const SizedBox(width:8),
+        Expanded(child:Text(widget.roomName,style:const TextStyle(fontWeight:FontWeight.w700))),
+        if(_connecting)const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)),
+        if(!_connected&&!_connecting)IconButton(tooltip:'Conectar áudio',onPressed:_connect,icon:const Icon(Icons.headphones)),
+        if(_connected)IconButton(tooltip:_muted?'Ativar microfone':'Silenciar microfone',onPressed:_toggleMic,icon:Icon(_muted?Icons.mic_off:Icons.mic,color:_muted?Colors.white70:const Color(0xFFB78AFF))),
+        if(_connected)IconButton(tooltip:'Sair do áudio',onPressed:_leave,icon:const Icon(Icons.call_end,color:Colors.redAccent)),
+        IconButton(tooltip:'Enviar presente',onPressed:_connected?_sendGift:null,icon:const Icon(Icons.card_giftcard,color:Color(0xFFB78AFF))),
+      ]),
+      if(_error!=null)Text(_error!,style:const TextStyle(color:Colors.redAccent,fontSize:12)),
+      Row(children:[
+        const Expanded(child:Text('CADEIRAS DE VOZ',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1,color:Color(0xFFCDB6F4),fontSize:12))),
+        if(_canManageSeats)PopupMenuButton<int>(tooltip:'Quantidade de cadeiras',onSelected:_setChairCount,itemBuilder:(c)=>List.generate(29,(i)=>i+2).map((n)=>PopupMenuItem(value:n,child:Text('$n cadeiras'))).toList(),child:Padding(padding:const EdgeInsets.all(8),child:Text('$_chairs lugares  ⚙',style:const TextStyle(color:Color(0xFFB78AFF))))),
+      ]),
+      FutureBuilder<List<Map<String,dynamic>>>(future:_members,builder:(c,s){
+        if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();
+        if(s.hasError)return Text('Falha ao carregar cadeiras: ${s.error}');
+        final members=s.data??[];final occupied=<int,Map<String,dynamic>>{};
+        for(final m in members){final n=(m['seat_number'] as num?)?.toInt();if(n!=null)occupied[n]=m;}
+        return GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:_chairs,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:4,childAspectRatio:.78,crossAxisSpacing:5,mainAxisSpacing:8),itemBuilder:(c,i){
+          final n=i+1,m=occupied[n],p=(m?['profiles'] as Map<String,dynamic>?)??{},own=m?['user_id']==uid,locked=_lockedSeats.contains(n);
+          final avatar=p['avatar_url']?.toString();
+          return GestureDetector(
+            onTap:locked?(_canManageSeats?()=>_toggleSeatLock(n):null):(m==null?()=>_take(n):(own?_unseat:null)),
+            onLongPress:_canManageSeats&&m==null?()=>_toggleSeatLock(n):null,
+            child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Container(width:58,height:58,decoration:BoxDecoration(shape:BoxShape.circle,color:const Color(0xFF241B32),border:Border.all(color:locked?Colors.white30:(own?const Color(0xFFB78AFF):const Color(0xFF7545A8)),width:2),boxShadow:own?[const BoxShadow(color:Color(0x557B42C5),blurRadius:10)]:null),child:ClipOval(child:locked?const Icon(Icons.lock_rounded,color:Colors.white70,size:24):m==null?const Icon(Icons.add,color:Color(0xFFB78AFF),size:28):avatar==null||avatar.isEmpty?const Icon(Icons.person,color:Colors.white70,size:26):Image.network(avatar,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.person,color:Colors.white70)))),
+              const SizedBox(height:4),
+              Text(locked?'Bloqueada':m==null?'Livre':(p['username']??'Pessoa').toString(),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.white)),
+              if(m!=null&&m['mic_muted']==true)const Icon(Icons.mic_off,size:11,color:Colors.white54),
+            ]),
+          );
+        });
+      }),
+      if(_canManageSeats)const Padding(padding:EdgeInsets.only(top:4),child:Text('Toque em + para ocupar. Segure uma cadeira vazia para bloquear; toque no cadeado para destrancar.',style:TextStyle(fontSize:10,color:Colors.white54))),
+      const Divider(color:Colors.white12,height:18),
+      ExpansionTile(tilePadding:EdgeInsets.zero,childrenPadding:EdgeInsets.zero,title:const Text('Ranking de contribuintes',style:TextStyle(fontSize:13)),children:[_ranking(_contributors,time:false)]),
+      ExpansionTile(tilePadding:EdgeInsets.zero,childrenPadding:EdgeInsets.zero,title:const Text('Ranking de tempo na sala',style:TextStyle(fontSize:13)),children:[_ranking(_times,time:true)]),
+    ]),
+  );
 }
