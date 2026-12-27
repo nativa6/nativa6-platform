@@ -25,6 +25,24 @@ jobs:
           flutter create --project-name nativa6_mobile --platforms android /tmp/nativa6_scaffold
           mkdir -p apps/mobile
           cp -R /tmp/nativa6_scaffold/android apps/mobile/android
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          marker = '<meta-data android:name="flutterEmbedding"'
+          intent_filter = """<intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="nativa6" android:host="login-callback" />
+                      </intent-filter>
+                      """
+          if marker not in source:
+              raise SystemExit("Não foi possível localizar o ponto seguro para inserir o deep link no AndroidManifest.xml")
+          if 'android:scheme="nativa6"' not in source:
+              source = source.replace(marker, intent_filter + marker, 1)
+          manifest.write_text(source)
+          PY
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
