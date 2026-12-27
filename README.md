@@ -18,13 +18,13 @@ Na primeira abertura, informe a **publishable key** do projeto Supabase (Project
 O aplicativo usa as tabelas existentes: `profiles`, `posts`, `rooms`, `messages` e `wallets`. O saldo é exibido apenas para consulta; o aplicativo não altera carteira nem processa pagamentos.
 
 ## Gerar o APK Android
-O workflow **Android test build** executa automaticamente quando os arquivos do app são alterados na branch `main). Também pode ser iniciado manualmente na aba **Actions** → **Android test build** → **Run workflow**.
+O workflow **Android test build** executa automaticamente quando os arquivos do app são alterados na branch `main`. Também pode ser iniciado manualmente na aba **Actions** → **Android test build** → **Run workflow**.
 
 Quando a execução terminar com sucesso:
 1. Abra a execução mais recente do workflow.
 2. Vá até **Artifacts**.
 3. Baixe `nativa6-android-test`.
-4. Extraia o ZIP e instale `app-debug.apk) no Android.
+4. Extraia o ZIP e instale `app-debug.apk` no Android.
 
 Se a compilação falhar, abra a execução e consulte a etapa marcada em vermelho.
 
