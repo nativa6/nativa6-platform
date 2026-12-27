@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'profile_page.dart';
+import 'social_pages.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -156,7 +157,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int tab = 0;
-  final pages = const [FeedPage(), RoomsPage(), ProfilePage()];
+  final pages = const [FeedPage(), RoomsPage(), SocialHubPage(), ProfilePage()];
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('NATIVA6'), actions: [
@@ -170,6 +171,7 @@ class _HomePageState extends State<HomePage> {
       destinations: const [
         NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
         NavigationDestination(icon: Icon(Icons.forum), label: 'Salas'),
+        NavigationDestination(icon: Icon(Icons.groups), label: 'Social'),
         NavigationDestination(icon: Icon(Icons.person), label: 'Perfil'),
       ],
     ),
