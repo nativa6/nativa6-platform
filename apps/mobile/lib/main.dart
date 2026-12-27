@@ -639,22 +639,10 @@ class _RoomChatPageState extends State<RoomChatPage> {
           ? IconButton(tooltip: 'Limpar mensagens', icon: const Icon(Icons.delete_sweep_outlined), onPressed: clearMessages)
           : const SizedBox.shrink()),
         IconButton(tooltip: 'Convidar usuário', icon: const Icon(Icons.person_add_alt_1), onPressed: inviteUser),
-        IconButton(
-          tooltip: 'Entrar na conversa por voz',
-          icon: const Icon(Icons.mic),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => VoiceRoomPage(
-                roomId: widget.roomId,
-                roomName: widget.roomName,
-              ),
-            ),
-          ),
-        ),
       ],
     ),
     body: Column(children: [
+      VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
         builder: (context, snapshot) {
