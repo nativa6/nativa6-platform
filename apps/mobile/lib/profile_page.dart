@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -44,9 +46,9 @@ class _ProfilePageState extends State<ProfilePage> {
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
         db.from('wallets').select('balance').eq('user_id', id).maybeSingle(),
       ]);
-      final p = result[0] as Map<String, dynamic>?;
-      final d = result[1] as Map<String, dynamic>?;
-      final w = result[2] as Map<String, dynamic>?;
+      final p = result[0];
+      final d = result[1];
+      final w = result[2];
       if (p != null) {
         displayName.text = p['display_name']?.toString() ?? '';
         username.text = p['username']?.toString() ?? '';
@@ -180,7 +182,7 @@ class _ProfilePageState extends State<ProfilePage> {
       TextField(controller: displayName, maxLength: 60, decoration: const InputDecoration(labelText: 'Nome de exibição')),
       TextField(controller: username, maxLength: 24, decoration: const InputDecoration(labelText: 'Nome de usuário')),
       OutlinedButton.icon(onPressed: chooseDate, icon: const Icon(Icons.calendar_month), label: Text(dateText)),
-      DropdownButtonFormField<String>(value: gender.isEmpty ? null : gender,
+      DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender,
         decoration: const InputDecoration(labelText: 'Sexo'),
         items: const [
           DropdownMenuItem(value: 'Feminino', child: Text('Feminino')),
