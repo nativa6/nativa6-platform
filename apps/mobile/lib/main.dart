@@ -327,8 +327,10 @@ class _RoomsPageState extends State<RoomsPage> {
   bool busy = false;
 
   Future<List<Map<String, dynamic>>> load() async {
-    final rows = await Supabase.instance.client.from('rooms')
-      .select('id, name, description, cover_url, is_live, profiles!rooms_owner_id_fkey(username)')
+    final db = Supabase.instance.client;
+    await db.rpc('get_or_create_personal_room');
+    final rows = await db.from('rooms')
+      .select('id, owner_id, name, description, cover_url, is_live, room_kind, is_locked, chair_count, profiles!rooms_owner_id_fkey(username)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -354,12 +356,8 @@ class _RoomsPageState extends State<RoomsPage> {
         await db.storage.from('room-covers').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
         coverUrl = db.storage.from('room-covers').getPublicUrl(path);
       }
-      final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
-      await db.from('room_members').insert({
-        'room_id': room['id'],
-        'user_id': userId,
-        'role': 'member',
-      });
+      final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl, 'room_kind': 'extra'}).select('id').single();
+      await db.rpc('join_voice_room', params: {'p_room_id': room['id']});
       name.clear();
       selectedCover = null;
       if (mounted) setState(() {});
@@ -394,8 +392,28 @@ class _RoomsPageState extends State<RoomsPage> {
           return Card(child: ListTile(
             leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
             title: Text(room['name'].toString()),
-            subtitle: Text(room['description']?.toString() ?? ''),
-            trailing: const Icon(Icons.chevron_right),
+            subtitle: Text([
+              room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala'),
+              room['is_locked'] == true ? 'Trancada' : 'Pública',
+            ].where((v) => v.toString().isNotEmpty).join(' • ')),
+            trailing: PopupMenuButton<String>(
+              onSelected: (value) async {
+                if (value != 'lock') return;
+                try {
+                  await Supabase.instance.client.from('rooms')
+                    .update({'is_locked': room['is_locked'] != true})
+                    .eq('id', room['id'])
+                    .eq('owner_id', Supabase.instance.client.auth.currentUser!.id);
+                  if (mounted) setState(() {});
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar a privacidade: $e')));
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'lock', child: Text(room['is_locked'] == true ? 'Destrancar sala' : 'Trancar sala')),
+              ],
+              icon: Icon(room['is_locked'] == true ? Icons.lock : Icons.more_vert),
+            ),
             onTap: () async {
               final db = Supabase.instance.client;
               final userId = db.auth.currentUser!.id;
@@ -403,27 +421,7 @@ class _RoomsPageState extends State<RoomsPage> {
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
               try {
-                final membership = await db.from('room_members')
-                    .select('left_at')
-                    .eq('room_id', roomId)
-                    .eq('user_id', userId)
-                    .maybeSingle();
-                if (membership == null) {
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
-                } else if (membership['left_at'] != null) {
-                  await db.from('room_members').delete()
-                      .eq('room_id', roomId)
-                      .eq('user_id', userId);
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
-                }
+                await db.rpc('join_voice_room', params: {'p_room_id': roomId});
                 if (!mounted) return;
                 await navigator.push(MaterialPageRoute(
                   builder: (_) => RoomChatPage(roomId: roomId, roomName: room['name'].toString()),
