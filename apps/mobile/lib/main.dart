@@ -636,6 +636,24 @@ class _RoomChatPageState extends State<RoomChatPage> {
     appBar: AppBar(
       title: Text(widget.roomName),
       actions: [
+        IconButton(
+          tooltip: 'Jogos da sala',
+          icon: const Icon(Icons.sports_esports),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: const Color(0xFF100D16),
+            builder: (sheetContext) => SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.86,
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 12, bottom: 24),
+                  child: RoomGamesPanel(roomId: widget.roomId),
+                ),
+              ),
+            ),
+          ),
+        ),
         FutureBuilder<bool>(future: canManageRoom(), builder: (context, snapshot) => snapshot.data == true
           ? IconButton(tooltip: 'Limpar mensagens', icon: const Icon(Icons.delete_sweep_outlined), onPressed: clearMessages)
           : const SizedBox.shrink()),
@@ -644,7 +662,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
     ),
     body: Column(children: [
       VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
-      RoomGamesPanel(roomId: widget.roomId),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
         builder: (context, snapshot) {
