@@ -10,6 +10,7 @@ import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
+import 'room_games_panel.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -643,6 +644,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
     ),
     body: Column(children: [
       VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
+      RoomGamesPanel(roomId: widget.roomId),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
         builder: (context, snapshot) {
