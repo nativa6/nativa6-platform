@@ -11,7 +11,7 @@ class VoiceRoomPage extends StatefulWidget {
   @override State<VoiceRoomPage> createState()=>_VoiceRoomPageState();
 }
 class _VoiceRoomPageState extends State<VoiceRoomPage>{
-  Room? _room; bool _connecting=false,_connected=false,_muted=true,_leaving=false; String? _error; int _chairs=8; Set<int> _lockedSeats=<int>{}; bool _canManageSeats=false;
+  Room? _room; bool _connecting=false,_connected=false,_muted=true,_leaving=false,_canPublish=true; String? _error; int _chairs=8; Set<int> _lockedSeats=<int>{}; bool _canManageSeats=false;
   late Future<List<Map<String,dynamic>>> _members,_times,_contributors;
   SupabaseClient get db=>Supabase.instance.client; String get uid=>db.auth.currentUser!.id;
   @override void initState(){super.initState();_refresh();_connect();}
@@ -42,16 +42,16 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       if(url==null||url.isEmpty||token==null||token.isEmpty)throw Exception('Dados de conexão ausentes.');
       final canPublish=p['can_publish']!=false;
       room=Room(roomOptions:RoomOptions(adaptiveStream:true,dynacast:true));await room.connect(url,token);
-      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=true;});
+      if(!mounted){await room.disconnect();return;}setState((){_room=room;_connected=true;_muted=true;_canPublish=canPublish;});
     }catch(e){if(room!=null)await room.disconnect();if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_connecting=false);}
   }
   Future<void> _toggleMic() async{
     final room=_room;if(room==null||!_connected)return;
-    try{final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;if(mine==null||mine['seat_number']==null)throw Exception('Suba em uma cadeira para liberar o microfone.');if(mine['is_silenced']==true)throw Exception('Seu microfone está bloqueado pela moderação.');final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
+    try{final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;if(mine==null||mine['seat_number']==null)throw Exception('Suba em uma cadeira para liberar o microfone.');if(mine['is_silenced']==true)throw Exception('Seu microfone está bloqueado pela moderação.');if(!_canPublish)throw Exception('O microfone está bloqueado pela moderação da sala.');final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha no microfone: $e')));}
   }
-  Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});final room=_room;if(room!=null&&_connected){await room.localParticipant!.setMicrophoneEnabled(true);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':false});}if(mounted){setState(()=>_muted=false);_refresh();}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
+  Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;final room=_room;if(room!=null&&_connected&&_canPublish&&mine?['is_silenced']!=true){await room.localParticipant!.setMicrophoneEnabled(true);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':false});if(mounted)setState(()=>_muted=false);}else if(mounted)setState(()=>_muted=true);if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
   Future<void> _unseat() async{final room=_room;if(room!=null)await room.localParticipant!.setMicrophoneEnabled(false);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});if(mounted){setState(()=>_muted=true);_refresh();}}
   Future<void> _toggleSeatLock(int n) async{try{final lock=!_lockedSeats.contains(n);await db.rpc('set_room_seat_lock',params:{'p_room_id':widget.roomId,'p_seat_number':n,'p_locked':lock});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
   Future<void> _setChairCount(int count) async{try{await db.rpc('set_room_chair_count',params:{'p_room_id':widget.roomId,'p_count':count});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
