@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:livekit_client/livekit_client.dart';
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
@@ -16,6 +17,7 @@ const violet = Color(0xFF9B6BFF);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
+  await LiveKitClient.initialize();
   runApp(const Nativa6App());
 }
 
