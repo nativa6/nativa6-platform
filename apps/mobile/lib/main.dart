@@ -393,6 +393,8 @@ class _RoomsPageState extends State<RoomsPage> {
               final db = Supabase.instance.client;
               final userId = db.auth.currentUser!.id;
               final roomId = room['id'].toString();
+              final navigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
               try {
                 final membership = await db.from('room_members')
                     .select('left_at')
@@ -416,12 +418,12 @@ class _RoomsPageState extends State<RoomsPage> {
                   });
                 }
                 if (!mounted) return;
-                await Navigator.push(context, MaterialPageRoute(
+                await navigator.push(MaterialPageRoute(
                   builder: (_) => RoomChatPage(roomId: roomId, roomName: room['name'].toString()),
                 ));
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(content: Text('Não foi possível entrar na sala: $e')),
                   );
                 }
