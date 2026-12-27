@@ -544,9 +544,12 @@ class _RoomChatPageState extends State<RoomChatPage> {
       return;
     }
     try {
-      await db.rpc('manage_room_member', params: {
-        'p_room_id': widget.roomId, 'p_target_user_id': userId, 'p_action': action,
+      final result = await db.functions.invoke('room-moderation', body: {
+        'room_id': widget.roomId, 'target_user_id': userId, 'action': action,
       });
+      if (result.status < 200 || result.status >= 300) {
+        throw Exception('Não foi possível aplicar a moderação.');
+      }
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ação aplicada à pessoa na sala.')));
