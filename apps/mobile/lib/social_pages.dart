@@ -12,18 +12,19 @@ class _SocialHubPageState extends State<SocialHubPage> with SingleTickerProvider
   late final TabController tabs;
   final service = Nativa6SocialService();
   @override
-  void initState() { super.initState(); tabs = TabController(length: 4, vsync: this); }
+  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this); }
   @override
   void dispose() { tabs.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Column(children: [
     Material(color: Theme.of(context).colorScheme.surface, child: TabBar(controller: tabs, isScrollable: true,
-      tabs: const [Tab(text:'Descobrir'),Tab(text:'Amigos'),Tab(text:'Conversas'),Tab(text:'Avisos')])),
+      tabs: const [Tab(text:'Descobrir'),Tab(text:'Amigos'),Tab(text:'Conversas'),Tab(text:'Avisos'),Tab(text:'Carteira')])),
     Expanded(child: TabBarView(controller: tabs, children: [
       DiscoverTab(service: service),
       FriendsTab(service: service),
       ConversationsTab(service: service),
       NotificationsTab(service: service),
+      WalletTab(service: service),
     ])),
   ]);
 }
@@ -107,4 +108,27 @@ class _NotificationsTabState extends State<NotificationsTab>{
  late Future<List<Map<String,dynamic>>> future;
  @override void initState(){super.initState();future=widget.service.notifications();}
  @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const Center(child:Text('Nenhuma notificação.'));return ListView(children:rows.map((n)=>ListTile(leading:Icon(n['is_read']==true?Icons.notifications_none:Icons.notifications_active),title:Text(n['title'].toString()),subtitle:Text(n['body'].toString()),onTap:()async{await widget.service.markNotificationRead(n['id'].toString());setState(()=>future=widget.service.notifications());})).toList());});
+}
+
+class WalletTab extends StatefulWidget {
+ const WalletTab({super.key,required this.service});final Nativa6SocialService service;
+ @override State<WalletTab> createState()=>_WalletTabState();
+}
+class _WalletTabState extends State<WalletTab>{
+ late Future<Map<String,dynamic>> wallet;
+ late Future<List<Map<String,dynamic>>> history,inventory;
+ @override void initState(){super.initState();reload();}
+ void reload(){wallet=widget.service.wallet();history=widget.service.walletHistory();inventory=widget.service.inventory();}
+ @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:()async=>setState(reload),child:ListView(padding:const EdgeInsets.all(12),children:[
+  FutureBuilder<Map<String,dynamic>>(future:wallet,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Erro na carteira: ${s.error}');final w=s.data??{};return Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   const Text('Minha carteira'),const SizedBox(height:10),
+   Text('${w['balance']??0} moedas',style:Theme.of(context).textTheme.headlineMedium),
+   Text('${w['diamonds']??0} diamantes',style:Theme.of(context).textTheme.titleMedium),
+   const SizedBox(height:8),const Text('Recargas serão ativadas após a integração segura do provedor de pagamentos.')
+  ])));}),
+  const SizedBox(height:12),Text('Minha mochila',style:Theme.of(context).textTheme.titleLarge),
+  FutureBuilder<List<Map<String,dynamic>>>(future:inventory,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Erro: ${s.error}');final rows=s.data??[];if(rows.isEmpty)return const ListTile(title:Text('Sua mochila está vazia.'));return Column(children:rows.map((r){final gift=r['gift_catalog'] as Map<String,dynamic>?;return ListTile(leading:const Icon(Icons.card_giftcard),title:Text((gift?['name']??'Presente').toString()),trailing:Text('x${r['quantity']}'));}).toList());}),
+  const Divider(),Text('Histórico de movimentações',style:Theme.of(context).textTheme.titleLarge),
+  FutureBuilder<List<Map<String,dynamic>>>(future:history,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Erro: ${s.error}');final rows=s.data??[];if(rows.isEmpty)return const ListTile(title:Text('Nenhuma movimentação.'));return Column(children:rows.map((r)=>ListTile(leading:Icon(r['type']=='credit'?Icons.add_circle:Icons.remove_circle),title:Text(r['description']?.toString()??'Movimentação'),subtitle:Text('${r['currency']} • ${r['status']}'),trailing:Text('${r['type']=='credit'?'+':'-'}${r['amount']}'))).toList());})
+ ]));
 }
