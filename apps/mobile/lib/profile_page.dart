@@ -27,6 +27,7 @@ class _ProfilePageState extends State<ProfilePage> {
   String? avatarUrl;
   DateTime? birthDate;
   int balance = 0;
+  int? publicId;
 
   @override
   void initState() { super.initState(); load(); }
@@ -42,7 +43,7 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final id = db.auth.currentUser!.id;
       final result = await Future.wait([
-        db.from('profiles').select('display_name, username, bio, avatar_url, country').eq('id', id).maybeSingle(),
+        db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
         db.from('wallets').select('balance').eq('user_id', id).maybeSingle(),
       ]);
@@ -55,6 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
         bio.text = p['bio']?.toString() ?? '';
         country.text = p['country']?.toString() ?? '';
         avatarUrl = p['avatar_url']?.toString();
+        publicId = (p['public_id'] as num?)?.toInt();
       }
       if (d != null) {
         birthDate = DateTime.tryParse(d['birth_date']?.toString() ?? '');
@@ -176,6 +178,7 @@ class _ProfilePageState extends State<ProfilePage> {
             icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.camera_alt)),
         ]),
         Text(age == null ? 'Complete sua data de nascimento' : age.toString() + ' anos'),
+      if (publicId != null) SelectableText('ID Nativa6: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
         const Text('Sua data de nascimento não é exibida publicamente.'),
       ])),
       const SizedBox(height: 18),
@@ -236,6 +239,10 @@ class PublicProfilePage extends StatelessWidget {
           const SizedBox(height: 14),
           Center(child: Text(p['display_name']?.toString() ?? 'Usuário Nativa6', style: Theme.of(context).textTheme.headlineSmall)),
           Center(child: Text('@' + (p['username'] ?? '').toString())),
+          FutureBuilder<dynamic>(future: Supabase.instance.client.from('profiles').select('public_id').eq('id', userId).maybeSingle(), builder: (context, idSnapshot) {
+            final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
+            return id == null ? const SizedBox.shrink() : Center(child: SelectableText('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.bold)));
+          }),
           if (p['age'] != null) Center(child: Text(p['age'].toString() + ' anos')),
           if ((p['bio'] ?? '').toString().isNotEmpty) Card(child: ListTile(title: const Text('Sobre mim'), subtitle: Text(p['bio'].toString()))),
           if ((p['gender'] ?? '').toString().isNotEmpty) Card(child: ListTile(title: const Text('Sexo'), subtitle: Text(p['gender'].toString()))),
