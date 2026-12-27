@@ -194,6 +194,29 @@ class _FeedPageState extends State<FeedPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<void> commentOnPost(String postId) async {
+    final input = TextEditingController();
+    final content = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Comentar publicação'),
+      content: TextField(controller: input, autofocus: true, maxLines: 3, maxLength: 2000,
+        decoration: const InputDecoration(hintText: 'Escreva um comentário')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Enviar')),
+      ],
+    ));
+    input.dispose();
+    if (content == null || content.isEmpty) return;
+    try {
+      await Supabase.instance.client.from('post_comments').insert({
+        'post_id': postId, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'content': content,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Comentário enviado.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao comentar: $e')));
+    }
+  }
+
   Future<void> publish() async {
     final text = controller.text.trim();
     if (text.isEmpty) return;
@@ -239,6 +262,20 @@ class _FeedPageState extends State<FeedPage> {
                 leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
                 subtitle: Text(post['content'].toString()),
+                trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
+                    try {
+                      await Supabase.instance.client.from('post_likes').upsert({
+                        'post_id': post['id'], 'user_id': Supabase.instance.client.auth.currentUser!.id,
+                      }, onConflict: 'post_id,user_id');
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
+                    } catch (e) {
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
+                    }
+                  }),
+                  IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
+                    onPressed: () => commentOnPost(post['id'].toString())),
+                ]),
                 onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));
           }),
