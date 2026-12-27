@@ -59,6 +59,10 @@ class _LoginPageState extends State<LoginPage> {
   final password = TextEditingController();
   final username = TextEditingController();
   final displayName = TextEditingController();
+  final country = TextEditingController();
+  final city = TextEditingController();
+  DateTime? birthDate;
+  String gender = '';
   bool signup = false;
   bool busy = false;
   String? message;
@@ -74,8 +78,8 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final auth = Supabase.instance.client.auth;
       if (signup) {
-        if (username.text.trim().isEmpty || displayName.text.trim().isEmpty) {
-          throw Exception('Preencha nome e nome de usuário.');
+        if (username.text.trim().length < 3 || displayName.text.trim().isEmpty || birthDate == null) {
+          throw Exception('Preencha nome, usuário e data de nascimento.');
         }
         await auth.signUp(
           email: email.text.trim(),
@@ -84,6 +88,10 @@ class _LoginPageState extends State<LoginPage> {
           data: {
             'username': username.text.trim().toLowerCase().replaceAll(' ', '_'),
             'display_name': displayName.text.trim(),
+            'birth_date': birthDate!.year.toString() + '-' + birthDate!.month.toString().padLeft(2, '0') + '-' + birthDate!.day.toString().padLeft(2, '0'),
+            'gender': gender,
+            'country': country.text.trim(),
+            'city': city.text.trim(),
           },
         );
         if (mounted) setState(() => message = 'Cadastro enviado. Se for solicitado, confirme seu e-mail.');
@@ -112,6 +120,11 @@ class _LoginPageState extends State<LoginPage> {
             TextField(controller: displayName, decoration: const InputDecoration(labelText: 'Nome de exibição')),
             const SizedBox(height: 12),
             TextField(controller: username, decoration: const InputDecoration(labelText: 'Nome de usuário')),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(onPressed: () async { final now = DateTime.now(); final picked = await showDatePicker(context: context, initialDate: DateTime(now.year - 18, now.month, now.day), firstDate: DateTime(1900), lastDate: now); if (picked != null) setState(() => birthDate = picked); }, icon: const Icon(Icons.calendar_month), label: Text(birthDate == null ? 'Data de nascimento' : birthDate!.day.toString() + '/' + birthDate!.month.toString() + '/' + birthDate!.year.toString())),
+            DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender, decoration: const InputDecoration(labelText: 'Sexo'), items: const [DropdownMenuItem(value: 'Feminino', child: Text('Feminino')), DropdownMenuItem(value: 'Masculino', child: Text('Masculino')), DropdownMenuItem(value: 'Outro', child: Text('Outro')), DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar'))], onChanged: (v) => setState(() => gender = v ?? '')),
+            TextField(controller: country, decoration: const InputDecoration(labelText: 'País')),
+            TextField(controller: city, decoration: const InputDecoration(labelText: 'Cidade')),
             const SizedBox(height: 12),
           ],
           TextField(controller: email, keyboardType: TextInputType.emailAddress,
