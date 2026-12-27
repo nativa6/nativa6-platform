@@ -38,7 +38,7 @@ jobs:
           for permission in permissions:
               permission_name = re.search(r'android:name="([^"]+)"', permission).group(1)
               if permission_name not in source:
-                  source = source.replace("<application", permission + "\\n    <application", 1)
+                  source = source.replace("<application", permission + "\n    <application", 1)
 
           intent_filter = """    <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
