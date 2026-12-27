@@ -396,7 +396,7 @@ class _RoomsPageState extends State<RoomsPage> {
               room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala'),
               room['is_locked'] == true ? 'Trancada' : 'Pública',
             ].where((v) => v.toString().isNotEmpty).join(' • ')),
-            trailing: PopupMenuButton<String>(
+            trailing: room['owner_id'] == Supabase.instance.client.auth.currentUser!.id ? PopupMenuButton<String>(
               onSelected: (value) async {
                 if (value != 'lock') return;
                 try {
@@ -413,10 +413,9 @@ class _RoomsPageState extends State<RoomsPage> {
                 PopupMenuItem(value: 'lock', child: Text(room['is_locked'] == true ? 'Destrancar sala' : 'Trancar sala')),
               ],
               icon: Icon(room['is_locked'] == true ? Icons.lock : Icons.more_vert),
-            ),
+            ) : Icon(room['is_locked'] == true ? Icons.lock : Icons.chevron_right),
             onTap: () async {
               final db = Supabase.instance.client;
-              final userId = db.auth.currentUser!.id;
               final roomId = room['id'].toString();
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
