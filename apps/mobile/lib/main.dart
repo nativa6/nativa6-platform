@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'profile_page.dart';
 import 'social_pages.dart';
+import 'voice_room_page.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -485,7 +486,24 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.roomName)),
+    appBar: AppBar(
+      title: Text(widget.roomName),
+      actions: [
+        IconButton(
+          tooltip: 'Entrar na conversa por voz',
+          icon: const Icon(Icons.mic),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => VoiceRoomPage(
+                roomId: widget.roomId,
+                roomName: widget.roomName,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
     body: Column(children: [
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
