@@ -10,9 +10,14 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> discover({String query = '', int limit = 30}) async {
     var request = _db.from('profiles').select('id,public_id,username,display_name,avatar_url,bio,country')
       .eq('is_active', true).neq('id', userId);
-    if (query.trim().isNotEmpty) {
-      final term = query.trim();
-      if (RegExp(r'^\\d+
+    final term = query.trim();
+    if (term.isNotEmpty) {
+      if (RegExp(r'^[0-9]+$').hasMatch(term)) {
+        request = request.or('username.ilike.%$term%,display_name.ilike.%$term%,public_id.eq.$term');
+      } else {
+        request = request.or('username.ilike.%$term%,display_name.ilike.%$term%');
+      }
+    }
     return List<Map<String, dynamic>>.from(await request.order('created_at', ascending: false).limit(limit));
   }
 
