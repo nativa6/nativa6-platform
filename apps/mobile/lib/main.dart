@@ -3,6 +3,9 @@
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -197,6 +200,71 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int tab = 0;
   final pages = const [FeedPage(), RoomsPage(), SocialHubPage(), ProfilePage()];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRemoteUpdate());
+  }
+
+  Future<void> _checkRemoteUpdate() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('app_settings')
+          .select('setting_value')
+          .eq('setting_key', 'android_update')
+          .maybeSingle();
+      if (row == null) return;
+
+      final config = Map<String, dynamic>.from(row['setting_value'] as Map);
+      final packageInfo = await PackageInfo.fromPlatform();
+      final installedBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
+      final latestBuild = int.tryParse(config['latest_build']?.toString() ?? '') ?? 0;
+      final minimumBuild = int.tryParse(config['minimum_supported_build']?.toString() ?? '') ?? 0;
+      final targetUrl = (config['download_url'] ?? config['store_url'] ?? '').toString().trim();
+      if (latestBuild <= installedBuild || targetUrl.isEmpty || !mounted) return;
+
+      final uri = Uri.tryParse(targetUrl);
+      if (uri == null || uri.scheme != 'https') return;
+      final mandatory = installedBuild < minimumBuild;
+      final notes = config['release_notes']?.toString().trim() ?? '';
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !mandatory,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Atualização disponível'),
+          content: Text(
+            notes.isEmpty
+                ? 'Há uma nova versão do Nativa6 disponível.'
+                : 'Há uma nova versão do Nativa6.\\n\\n$notes',
+          ),
+          actions: [
+            if (!mandatory)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Depois'),
+              ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                if (!opened && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Não foi possível abrir o endereço da atualização.')),
+                  );
+                }
+              },
+              child: const Text('Baixar atualização'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Uma falha na consulta de versão nunca deve impedir a abertura do aplicativo.
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('NATIVA6'), actions: [
