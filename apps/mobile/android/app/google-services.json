@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "62327805291",
+    "project_id": "nativa6",
+    "storage_bucket": "nativa6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:62327805291:android:f12cd25b3f02219108a82e",
+        "android_client_info": {
+          "package_name": "com.nativa6.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCn_j8BhbMy0LjixiOy5UYNIXqGFpGsy7s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
