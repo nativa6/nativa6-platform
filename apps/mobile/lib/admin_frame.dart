@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Moldura animada exclusiva da conta ADM oficial do Nativa6.
@@ -78,7 +79,7 @@ class _AdminFramePainter extends CustomPainter {
     final glow = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = s * .065
-      ..color = violet.withOpacity(.22 + .18 * pulse)
+      ..color = violet.withValues(alpha: .22 + .18 * pulse)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .045);
     canvas.drawCircle(center, radius, glow);
 
@@ -93,7 +94,7 @@ class _AdminFramePainter extends CustomPainter {
     final inner = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = s * .012
-      ..color = Colors.white.withOpacity(.82);
+      ..color = Colors.white.withValues(alpha: .82);
     canvas.drawCircle(center, radius - s * .026, inner);
 
     _drawWing(canvas, s, true, pulse);
@@ -111,7 +112,7 @@ class _AdminFramePainter extends CustomPainter {
       glintPoint,
       s * .035,
       Paint()
-        ..color = Colors.white.withOpacity(.85)
+        ..color = Colors.white.withValues(alpha: .85)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .025),
     );
 
@@ -122,7 +123,7 @@ class _AdminFramePainter extends CustomPainter {
         center.dy + math.sin(a) * s * .445,
       );
       final starPaint = Paint()
-        ..color = paleGold.withOpacity(.45 + .5 * pulse)
+        ..color = paleGold.withValues(alpha: .45 + .5 * pulse)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .012);
       canvas.drawCircle(p, s * .012, starPaint);
       canvas.drawLine(
@@ -155,7 +156,7 @@ class _AdminFramePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.fill
         ..shader = LinearGradient(
-          colors: [deepPurple, violet.withOpacity(.9), const Color(0xFF170827)],
+          colors: [deepPurple, violet.withValues(alpha: .9), const Color(0xFF170827)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ).createShader(Rect.fromLTWH(s * .05, s * .06, s * .32, s * .38)),
@@ -165,7 +166,7 @@ class _AdminFramePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = s * .012
-        ..color = gold.withOpacity(.8 * pulse),
+        ..color = gold.withValues(alpha: .8 * pulse),
     );
     for (var i = 0; i < 4; i++) {
       final feather = Path()
@@ -180,7 +181,7 @@ class _AdminFramePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = s * .012
           ..strokeCap = StrokeCap.round
-          ..color = const Color(0xFFE9B8FF).withOpacity(.85),
+          ..color = const Color(0xFFE9B8FF).withValues(alpha: .85),
       );
     }
     canvas.restore();
@@ -246,7 +247,7 @@ class _AdminFramePainter extends CustomPainter {
               colors: [Colors.white, gold, Color(0xFFE7A72F)],
             ).createShader(rect),
           shadows: [
-            Shadow(color: violet.withOpacity(.9), blurRadius: s * .025),
+            Shadow(color: violet.withValues(alpha: .9), blurRadius: s * .025),
           ],
         ),
       ),
