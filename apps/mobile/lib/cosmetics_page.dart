@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -95,10 +96,11 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (item['animation_key'] == 'admin_3d_frame_loop')
-                    const Center(child: _AdminFramePreview())
-                  else
+                  if (item['animation_key'] == 'admin_3d_frame_loop') ...[
+                    const Center(child: _AdminFramePreview()),
+                  ] else ...[
                     const Icon(Icons.auto_awesome, size: 48, color: _violet),
+                  ],
                   const SizedBox(height: 10),
                   Text(item['name'].toString(), style: Theme.of(context).textTheme.titleMedium),
                   Text(item['description']?.toString() ?? ''),
@@ -131,7 +133,10 @@ class _AdminFramePreviewState extends State<_AdminFramePreview>
     vsync: this, duration: const Duration(seconds: 4),
   )..repeat();
   @override
-  void dispose() { controller.dispose(); super.dispose(); }
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -180,7 +185,10 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
   String? error;
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
 
   Future<void> load() async {
     try {
