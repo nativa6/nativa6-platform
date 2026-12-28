@@ -80,3 +80,15 @@ Foi encontrada uma falha nas políticas RLS de `conversation_messages`: o predic
 7. Avançar para os demais módulos em entregas pequenas e verificadas.
 
 **Limitação desta auditoria:** a inspeção remota permite analisar código, esquema e configurações expostas, mas não substitui testes manuais em aparelhos físicos, testes de carga, revisão integral de todas as funções SQL nem inspeção de secrets privados.
+
+
+## 9. Iteração inicial de implementação (28/12/2026)
+- Corrigida a RLS de mensagens privadas e registrada no histórico remoto como `20261228102403_fix_conversation_message_membership_rls`; arquivo correspondente versionado na branch.
+- Implementado modo solo do Jogo da Velha dentro do painel de jogos da sala, contra bot local, com níveis fácil, médio e difícil (minimax no nível difícil).
+- Estatísticas de vitórias/derrotas/empates são salvas localmente no aparelho via SharedPreferences; ainda não são sincronizadas entre dispositivos nem gravadas no Supabase.
+- Removidos os chips com cadeado de jogos ainda não implementados. A interface agora identifica claramente o Jogo da Velha solo e o multiplayer como os modos disponíveis.
+- Endurecida a RPC `create_room_game`: só aceita `tic_tac_toe` até que outros jogos tenham regras e clientes completos. Partidas antigas não foram apagadas.
+- Adicionados testes unitários para resultado de partida, jogada vencedora, bloqueio de vitória imediata e jogada legal do bot.
+- Workflow Android atualizado para executar `flutter test` além de `flutter analyze` e build APK.
+- GitHub Actions: análise Dart e testes unitários passaram na execução `52275521870`; compilação APK ainda estava em andamento no momento deste registro.
+- Web Preview continua bloqueado na etapa de configuração/publicação do GitHub Pages por permissão administrativa da integração; não declarar site publicado.
