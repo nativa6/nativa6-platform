@@ -1,117 +1,111 @@
 // ignore_for_file: deprecated_member_use
-
 import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-class VoiceRoomPage extends StatefulWidget {
-  const VoiceRoomPage({
-    super.key,
-    required this.roomId,
-    required this.roomName,
-  });
+const _violet = Color(0xFF9B6BFF);
+const _deep = Color(0xFF100A19);
 
+class VoiceRoomPage extends StatefulWidget {
+  const VoiceRoomPage({super.key, required this.roomId, required this.roomName});
   final String roomId;
   final String roomName;
-
   @override
   State<VoiceRoomPage> createState() => _VoiceRoomPageState();
 }
 
 class _VoiceRoomPageState extends State<VoiceRoomPage> {
   final db = Supabase.instance.client;
-  Room? room;
+  Room? liveRoom;
   EventsListener<RoomEvent>? listener;
-  bool connecting = true;
-  bool connected = false;
-  bool microphoneMuted = true;
-  bool speakerEnabled = true;
-  bool leaving = false;
+  Timer? refreshTimer;
+  bool connecting = true, connected = false, microphoneMuted = true;
+  bool speakerEnabled = true, leaving = false, following = false, busy = false;
   String? errorMessage;
+  Map<String, dynamic> roomData = {};
+  List<Map<String, dynamic>> members = [];
+  int followerCount = 0;
+  List<Map<String, dynamic>> followers = [];
+  List<Map<String, dynamic>> ranking = [];
+
+  String get myId => db.auth.currentUser!.id;
+  bool get isOwner => roomData['owner_id'] == myId;
+  bool get isModerator => members.any((m) => m['user_id'] == myId && m['role'] == 'moderator');
+  int get chairCount => (roomData['chair_count'] as num?)?.toInt() ?? 8;
+  List<int> get lockedSeats => (roomData['locked_seats'] as List? ?? []).map((e) => (e as num).toInt()).toList();
 
   @override
   void initState() {
     super.initState();
     connect();
+    refreshSnapshot();
+    refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) => refreshSnapshot());
   }
 
   Future<void> connect() async {
-    Room? pendingRoom;
+    Room? pending;
     try {
-      final response = await db.functions.invoke(
-        'livekit-token',
-        body: {'room_id': widget.roomId},
-      );
+      final response = await db.functions.invoke('livekit-token', body: {'room_id': widget.roomId});
       final data = Map<String, dynamic>.from(response.data as Map);
-      final serverUrl = data['server_url']?.toString() ?? '';
+      final url = data['server_url']?.toString() ?? '';
       final token = data['participant_token']?.toString() ?? '';
-      if (serverUrl.isEmpty || token.isEmpty) {
-        throw Exception('O servidor não retornou os dados da conexão de voz.');
-      }
-
-      final activeRoom = Room(
-        roomOptions: RoomOptions(adaptiveStream: true, dynacast: true),
-      );
-      room = activeRoom;
-      pendingRoom = activeRoom;
-      activeRoom.addListener(onRoomChanged);
-      listener = activeRoom.createListener()
+      if (url.isEmpty || token.isEmpty) throw Exception('O servidor não retornou os dados da conexão de voz.');
+      final active = Room(roomOptions: RoomOptions(adaptiveStream: true, dynacast: true));
+      liveRoom = active; pending = active;
+      active.addListener(onRoomChanged);
+      listener = active.createListener()
         ..on<ParticipantConnectedEvent>((_) => onRoomChanged())
         ..on<ParticipantDisconnectedEvent>((_) => onRoomChanged())
-        ..on<RoomDisconnectedEvent>((_) {
-          if (mounted) setState(() => connected = false);
-        });
-
-      await activeRoom.connect(serverUrl, token);
-      await activeRoom.localParticipant!.setMicrophoneEnabled(false);
+        ..on<RoomDisconnectedEvent>((_) { if (mounted) setState(() => connected = false); });
+      await active.connect(url, token);
+      await active.localParticipant!.setMicrophoneEnabled(false);
       await AudioManager.instance.setSpeakerOutputPreferred(true);
-
-      if (mounted) {
-        setState(() {
-          connecting = false;
-          connected = true;
-          microphoneMuted = true;
-          speakerEnabled = true;
-          errorMessage = null;
-        });
-      }
+      if (mounted) setState(() { connecting = false; connected = true; microphoneMuted = true; errorMessage = null; });
     } catch (e) {
-      listener?.dispose();
-      listener = null;
-      pendingRoom?.removeListener(onRoomChanged);
-      try {
-        await pendingRoom?.disconnect();
-      } catch (_) {}
-      if (identical(room, pendingRoom)) room = null;
-      if (mounted) {
-        setState(() {
-          connecting = false;
-          connected = false;
-          errorMessage = e.toString();
-        });
-      }
+      listener?.dispose(); listener = null; pending?.removeListener(onRoomChanged);
+      try { await pending?.disconnect(); } catch (_) {}
+      if (identical(liveRoom, pending)) liveRoom = null;
+      if (mounted) setState(() { connecting = false; connected = false; errorMessage = e.toString(); });
     }
   }
 
-  void onRoomChanged() {
-    if (mounted) setState(() {});
+  void onRoomChanged() { if (mounted) setState(() {}); }
+
+  Future<void> refreshSnapshot() async {
+    try {
+      final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
+          .eq('id', widget.roomId).single();
+      final rows = await db.from('room_members')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url)')
+          .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
+      final count = await db.from('room_followers').count(CountOption.exact).eq('room_id', widget.roomId);
+      final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
+      if (!mounted) return;
+      setState(() {
+        roomData = Map<String, dynamic>.from(room);
+        members = List<Map<String, dynamic>>.from(rows);
+        followerCount = count;
+        following = mine != null;
+      });
+    } catch (e) {
+      if (mounted && roomData.isEmpty) setState(() => errorMessage = 'Não foi possível carregar os dados da sala: $e');
+    }
   }
 
   Future<void> toggleMicrophone() async {
-    final activeRoom = room;
-    if (activeRoom == null || !connected) return;
+    final active = liveRoom;
+    if (active == null || !connected) return;
     try {
       final enable = microphoneMuted;
-      await activeRoom.localParticipant!.setMicrophoneEnabled(enable);
+      if (enable && members.any((m) => m['user_id'] == myId && m['is_silenced'] == true)) {
+        throw Exception('Seu microfone está bloqueado pela moderação.');
+      }
+      await active.localParticipant!.setMicrophoneEnabled(enable);
       if (mounted) setState(() => microphoneMuted = !enable);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível alterar o microfone: $e')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar o microfone: $e')));
     }
   }
 
@@ -121,149 +115,242 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       await AudioManager.instance.setSpeakerOutputPreferred(enable);
       if (mounted) setState(() => speakerEnabled = enable);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível alterar o áudio: $e')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar o áudio: $e')));
     }
   }
 
-  Future<void> leaveMembership() async {
+  Future<void> toggleFollow() async {
     try {
-      await db.rpc('leave_voice_room', params: {'p_room_id': widget.roomId});
-    } catch (_) {}
+      setState(() => busy = true);
+      await db.rpc(following ? 'unfollow_room' : 'follow_room', params: {'p_room_id': widget.roomId});
+      await refreshSnapshot();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível atualizar o acompanhamento: $e')));
+    } finally { if (mounted) setState(() => busy = false); }
   }
 
-  Future<void> leave() async {
-    if (leaving) return;
-    leaving = true;
+  Future<void> selectSeat(int number) async {
+    final occupant = members.where((m) => m['seat_number'] == number).firstOrNull;
     try {
-      await room?.disconnect();
-    } catch (_) {}
+      if (lockedSeats.contains(number)) {
+        if (isOwner || isModerator) {
+          await db.rpc('manage_room_seat', params: {'p_room_id': widget.roomId, 'p_seat_number': number, 'p_locked': false});
+        } else {
+          throw Exception('Esta cadeira está bloqueada.');
+        }
+      } else if (occupant == null) {
+        await db.rpc('take_room_seat', params: {'p_room_id': widget.roomId, 'p_seat_number': number});
+      } else if (occupant['user_id'] == myId) {
+        await db.rpc('leave_room_seat', params: {'p_room_id': widget.roomId});
+      } else if (isOwner || isModerator) {
+        await showMemberActions(occupant);
+      } else {
+        final profile = Map<String, dynamic>.from(occupant['profiles'] as Map? ?? {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(profile['display_name']?.toString() ?? 'Cadeira ocupada')));
+      }
+      await refreshSnapshot();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> toggleSeatLock(int number) async {
+    try {
+      await db.rpc('manage_room_seat', params: {'p_room_id': widget.roomId, 'p_seat_number': number, 'p_locked': !lockedSeats.contains(number)});
+      await refreshSnapshot();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> showMemberActions(Map<String, dynamic> member) async {
+    final profile = Map<String, dynamic>.from(member['profiles'] as Map? ?? {});
+    final id = member['user_id'].toString();
+    final role = member['role']?.toString() ?? 'member';
+    await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
+      ListTile(title: Text(profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Participante'), subtitle: Text('Função: $role')),
+      if (isOwner && role == 'member') ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Promover a ADM'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'promote_admin'); }),
+      if (isOwner && role == 'moderator') ListTile(leading: const Icon(Icons.shield), title: const Text('Retirar ADM'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'demote_admin'); }),
+      if (role != 'host' && (isOwner || (isModerator && role != 'moderator'))) ...[
+        ListTile(leading: const Icon(Icons.volume_off), title: const Text('Silenciar'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'silence'); }),
+        ListTile(leading: const Icon(Icons.volume_up), title: const Text('Permitir microfone'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'unsilence'); }),
+        ListTile(leading: const Icon(Icons.person_remove), title: const Text('Remover da sala'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'remove'); }),
+      ],
+    ])));
+  }
+
+  Future<void> moderate(String id, String action) async {
+    try { await db.rpc('manage_room_member', params: {'p_room_id': widget.roomId, 'p_target_user_id': id, 'p_action': action}); await refreshSnapshot(); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha na moderação: $e'))); }
+  }
+
+  Future<void> showFollowers() async {
+    try {
+      final rows = await db.from('room_followers').select('created_at,profiles!room_followers_user_id_fkey(id,display_name,username,avatar_url)')
+          .eq('room_id', widget.roomId).order('created_at', ascending: false).limit(100);
+      followers = List<Map<String, dynamic>>.from(rows);
+      if (!mounted) return;
+      await showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: const Color(0xFF171020),
+        builder: (ctx) => SafeArea(child: SizedBox(height: MediaQuery.of(ctx).size.height * .68, child: Column(children: [
+          Padding(padding: const EdgeInsets.all(18), child: Row(children: [const Expanded(child: Text('Pessoas que seguem a sala', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),), Text('${followers.length}') ])),
+          const Divider(height: 1),
+          Expanded(child: followers.isEmpty ? const Center(child: Text('Ainda não há seguidores.')) : ListView.builder(itemCount: followers.length, itemBuilder: (_, i) {
+            final p = Map<String, dynamic>.from(followers[i]['profiles'] as Map? ?? {});
+            return ListTile(leading: _avatar(p, 22), title: Text(p['display_name']?.toString() ?? p['username']?.toString() ?? 'Pessoa'), subtitle: Text('@${p['username'] ?? ''}'));
+          })),
+        ]))));
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível carregar seguidores: $e'))); }
+  }
+
+  Future<void> showRanking() async {
+    try {
+      final rows = await db.from('room_contributions')
+          .select('user_id,contributed_coins,profiles!room_contributions_user_id_fkey(display_name,username,avatar_url)')
+          .eq('room_id', widget.roomId).order('contributed_coins', ascending: false).limit(20);
+      ranking = List<Map<String, dynamic>>.from(rows);
+      if (!mounted) return;
+      await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF171020), builder: (ctx) => SafeArea(child: SizedBox(height: 420, child: Column(children: [
+        const Padding(padding: EdgeInsets.all(18), child: Text('Ranking de apoiadores', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+        Expanded(child: ranking.isEmpty ? const Center(child: Text('Ainda não há contribuições.')) : ListView.builder(itemCount: ranking.length, itemBuilder: (_, i) {
+          final row = ranking[i]; final p = Map<String, dynamic>.from(row['profiles'] as Map? ?? {});
+          return ListTile(leading: CircleAvatar(backgroundColor: _violet.withOpacity(.18), child: Text('${i + 1}')), title: Text(p['display_name']?.toString() ?? p['username']?.toString() ?? 'Pessoa'), trailing: Text('${row['contributed_coins']} 💎'));
+        })),
+      ]))));
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível carregar o ranking: $e'))); }
+  }
+
+  Future<void> showRoomSettings() async {
+    final controller = TextEditingController(text: chairCount.toString());
+    final selected = await showDialog<int>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Configurações da sala'),
+      content: TextField(controller: controller, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantidade de cadeiras (2 a 30)')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')), FilledButton(onPressed: () { final n = int.tryParse(controller.text); if (n != null && n >= 2 && n <= 30) Navigator.pop(ctx, n); }, child: const Text('Salvar'))],
+    ));
+    controller.dispose();
+    if (selected == null) return;
+    try {
+      await db.from('rooms').update({'chair_count': selected}).eq('id', widget.roomId).eq('owner_id', myId);
+      await refreshSnapshot();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e'))); }
+  }
+
+  Future<void> openMoreMenu() async {
+    await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
+      ListTile(leading: const Icon(Icons.people_outline), title: const Text('Seguidores da sala'), subtitle: Text('$followerCount seguidores'), onTap: () { Navigator.pop(ctx); showFollowers(); }),
+      ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
+      ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
+      if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
+      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: const Text('Bloquear ou liberar cadeiras'), subtitle: const Text('Toque em uma cadeira para alterar o cadeado'), onTap: () { Navigator.pop(ctx); }),
+      ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
+    ])));
+  }
+
+  Future<void> leaveMembership() async { try { await db.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}); } catch (_) {} }
+  Future<void> leave() async {
+    if (leaving) return; leaving = true;
+    try { await liveRoom?.disconnect(); } catch (_) {}
     await leaveMembership();
     if (mounted) Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
-    listener?.dispose();
-    room?.removeListener(onRoomChanged);
-    final activeRoom = room;
-    if (activeRoom != null) unawaited(activeRoom.disconnect());
+    refreshTimer?.cancel(); listener?.dispose(); liveRoom?.removeListener(onRoomChanged);
+    final active = liveRoom; if (active != null) unawaited(active.disconnect());
     if (!leaving) unawaited(leaveMembership());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final participants = room?.remoteParticipants.values.toList() ?? [];
+    final participants = liveRoom?.remoteParticipants.values.toList() ?? [];
+    final liveCount = participants.length + (connected ? 1 : 0);
     return Scaffold(
+      backgroundColor: _deep,
       appBar: AppBar(
-        title: Text(widget.roomName),
+        backgroundColor: _deep, titleSpacing: 0,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(roomData['name']?.toString() ?? widget.roomName, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text('$liveCount online • $followerCount seguidores', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        ]),
         actions: [
-          IconButton(
-            tooltip: 'Atualizar participantes',
-            onPressed: onRoomChanged,
-            icon: const Icon(Icons.refresh),
-          ),
+          IconButton(tooltip: following ? 'Deixar de seguir' : 'Seguir sala', onPressed: busy ? null : toggleFollow, icon: Icon(following ? Icons.favorite : Icons.favorite_border, color: _violet)),
+          IconButton(tooltip: 'Mais opções', onPressed: openMoreMenu, icon: const Icon(Icons.more_vert)),
         ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 24),
-            const Icon(Icons.graphic_eq, size: 58, color: Color(0xFFB78BFF)),
+      body: SafeArea(child: Column(children: [
+        if ((roomData['cover_url'] ?? '').toString().isNotEmpty)
+          SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_,__,___) => const SizedBox.shrink())),
+        Container(
+          width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 12, 14, 10), padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const LinearGradient(colors: [Color(0xFF32135B), Color(0xFF171020), Color(0xFF24113E)]), border: Border.all(color: _violet.withOpacity(.5))),
+          child: Column(children: [
+            const Icon(Icons.graphic_eq, color: Color(0xFFD7B7FF), size: 36),
+            const SizedBox(height: 4),
+            Text(roomData['description']?.toString().isNotEmpty == true ? roomData['description'].toString() : 'Conecte-se, converse e faça novas amizades', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
             const SizedBox(height: 10),
-            Text(
-              connecting
-                  ? 'Conectando à sala...'
-                  : connected
-                      ? 'Você está na sala de voz'
-                      : 'Não foi possível conectar',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text('${participants.length + (connected ? 1 : 0)} participante(s)'),
-            if (connecting) const Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
-            ),
-            if (errorMessage != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  errorMessage!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.orangeAccent),
-                ),
-              ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (connected)
-                    const ListTile(
-                      leading: CircleAvatar(child: Icon(Icons.person)),
-                      title: Text('Você'),
-                      subtitle: Text('Conectado'),
-                      trailing: Icon(Icons.mic_off),
-                    ),
-                  for (final participant in participants)
-                    ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                      title: Text(
-                        'Participante ${participant.identity.replaceFirst('u_', '').substring(0, 8)}',
-                      ),
-                      subtitle: const Text('Conectado à sala'),
-                      trailing: const Icon(Icons.graphic_eq),
-                    ),
-                ],
-              ),
-            ),
-            if (connected)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: toggleMicrophone,
-                      icon: Icon(microphoneMuted ? Icons.mic_off : Icons.mic),
-                      label: Text(microphoneMuted ? 'Ativar microfone' : 'Silenciar'),
-                    ),
-                    IconButton.filledTonal(
-                      tooltip: speakerEnabled ? 'Desativar alto-falante' : 'Ativar alto-falante',
-                      onPressed: toggleSpeaker,
-                      icon: Icon(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled),
-                    ),
-                    IconButton.filled(
-                      tooltip: 'Sair da sala',
-                      style: IconButton.styleFrom(backgroundColor: Colors.redAccent),
-                      onPressed: leave,
-                      icon: const Icon(Icons.call_end),
-                    ),
-                  ],
-                ),
-              ),
-            if (!connected && !connecting)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: FilledButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      connecting = true;
-                      errorMessage = null;
-                    });
-                    connect();
-                  },
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tentar novamente'),
-                ),
-              ),
-          ],
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.circle, color: Colors.greenAccent, size: 8), const SizedBox(width: 6),
+              Text(connected ? 'Áudio conectado' : connecting ? 'Conectando áudio...' : 'Áudio desconectado', style: const TextStyle(fontSize: 12)),
+            ]),
+          ]),
         ),
-      ),
+        if (errorMessage != null && !connected) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorMessage!, style: const TextStyle(color: Colors.orangeAccent), textAlign: TextAlign.center)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Row(children: [
+          const Expanded(child: Text('PALCO DE VOZ', style: TextStyle(letterSpacing: 1.5, fontWeight: FontWeight.bold))),
+          Text('$liveCount presentes', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        ])),
+        Expanded(child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 10, crossAxisSpacing: 8, childAspectRatio: .78),
+          itemCount: chairCount,
+          itemBuilder: (context, index) {
+            final number = index + 1;
+            final member = members.where((m) => m['seat_number'] == number).firstOrNull;
+            final locked = lockedSeats.contains(number);
+            final profile = Map<String, dynamic>.from(member?['profiles'] as Map? ?? {});
+            final mine = member?['user_id'] == myId;
+            return GestureDetector(
+              onTap: () => selectSeat(number),
+              onLongPress: (isOwner || isModerator) ? () => toggleSeatLock(number) : null,
+              child: Column(children: [
+                Expanded(child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
+                  child: ClipOval(child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : _avatar(profile, 26)),
+                )),
+                const SizedBox(height: 5),
+                Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
+                if (member?['role'] == 'host') const Text('Anfitrião', style: TextStyle(color: Colors.amber, fontSize: 9))
+                else if (member?['role'] == 'moderator') const Text('ADM', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 9))
+                else if (member?['is_silenced'] == true) const Icon(Icons.mic_off, size: 10, color: Colors.orangeAccent),
+              ]),
+            );
+          },
+        )),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          decoration: const BoxDecoration(color: Color(0xFF171020), border: Border(top: BorderSide(color: Color(0x332F2140)))),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            _control(Icons.people_outline, 'Seguidores', showFollowers),
+            _control(microphoneMuted ? Icons.mic_off : Icons.mic, microphoneMuted ? 'Ativar mic' : 'Silenciar', toggleMicrophone, primary: true),
+            _control(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled, 'Áudio', toggleSpeaker),
+            _control(Icons.more_horiz, 'Mais', openMoreMenu),
+            IconButton.filled(onPressed: leave, style: IconButton.styleFrom(backgroundColor: Colors.redAccent), icon: const Icon(Icons.call_end)),
+          ]),
+        ),
+      ])),
     );
+  }
+
+  Widget _control(IconData icon, String label, VoidCallback action, {bool primary = false}) => InkWell(onTap: action, borderRadius: BorderRadius.circular(16), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), child: Column(mainAxisSize: MainAxisSize.min, children: [
+    Container(width: primary ? 52 : 40, height: primary ? 52 : 40, decoration: BoxDecoration(shape: BoxShape.circle, color: primary ? _violet : const Color(0xFF2A2036)), child: Icon(icon, color: Colors.white, size: primary ? 25 : 20)),
+    const SizedBox(height: 4), Text(label, style: const TextStyle(fontSize: 9)),
+  ])));
+
+  Widget _avatar(Map<String, dynamic> profile, double radius) {
+    final url = profile['avatar_url']?.toString();
+    if (url != null && url.isNotEmpty) return Image.network(url, fit: BoxFit.cover, errorBuilder: (_,__,___) => const Icon(Icons.person, color: Colors.white70));
+    return const Icon(Icons.person, color: Colors.white70);
   }
 }
