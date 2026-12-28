@@ -56,3 +56,9 @@ Um recurso só pode ser marcado como pronto depois de implementar frontend + bac
 - Compras para si mesmo não geram diamantes, para impedir conversão circular de moedas.
 - Presentes enviados dentro de salas continuam exigindo outro destinatário, para evitar inflar o ranking de contribuição com autoenvios.
 - A interface da carteira oferece catálogo, quantidade e confirmação; o saldo é debitado exclusivamente pelo backend.
+
+## Privacidade de perfil e mensagens — backend aplicado
+- A leitura direta de perfis agora respeita visibilidade pública, somente amigos ou privada.
+- Solicitações de amizade respeitam a preferência do destinatário.
+- Conversas privadas novas respeitam a preferência de mensagens; o banco também bloqueia novas mensagens diretas quando o destinatário muda a preferência para amigos ou ninguém.
+- Helpers de autorização ficam no schema privado, com `search_path` vazio e execução restrita a usuários autenticados.
