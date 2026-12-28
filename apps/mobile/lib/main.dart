@@ -257,14 +257,18 @@ class _FeedPageState extends State<FeedPage> {
     if (confirmed != true) return;
     try {
       await db.from('posts').delete().eq('id', post['id']).eq('author_id', userId);
-      if (mounted) setState(() {});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Publicação apagada.')),
-      );
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Publicação apagada.')),
+        );
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível apagar a publicação: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível apagar a publicação: $e')),
+        );
+      }
     }
   }
 
