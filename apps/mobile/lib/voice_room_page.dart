@@ -202,7 +202,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                     ListTile(
                       leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                       title: Text(
-                        'Participante ${participant.identity.replaceFirst('u_', '').substring(0, participant.identity.replaceFirst('u_', '').length.clamp(0, 8))}',
+                        'Participante ${participant.identity.replaceFirst('u_', '').substring(0, 8)}',
                       ),
                       subtitle: const Text('Conectado à sala'),
                       trailing: const Icon(Icons.graphic_eq),
