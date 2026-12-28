@@ -50,3 +50,9 @@ Esses projetos são referências técnicas, não fontes para copiar identidade v
 
 ## Critério de conclusão
 Um recurso só pode ser marcado como pronto depois de implementar frontend + backend + autorização + estados de erro/carregamento + testes automatizados e teste real em Android/iOS/Web. Recursos que dependam de credenciais externas ficam identificados como bloqueados até configuração segura.
+
+## Presente para si mesmo — backend aplicado
+- A RPC de presentes aceita compra para o próprio usuário e grava o item no inventário.
+- Compras para si mesmo não geram diamantes, para impedir conversão circular de moedas.
+- Presentes enviados dentro de salas continuam exigindo outro destinatário, para evitar inflar o ranking de contribuição com autoenvios.
+- A interface da carteira oferece catálogo, quantidade e confirmação; o saldo é debitado exclusivamente pelo backend.
