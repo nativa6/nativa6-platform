@@ -92,3 +92,15 @@ Foi encontrada uma falha nas políticas RLS de `conversation_messages`: o predic
 - Workflow Android atualizado para executar `flutter test` além de `flutter analyze` e build APK.
 - GitHub Actions: análise Dart e testes unitários passaram na execução `52275521870`; compilação APK ainda estava em andamento no momento deste registro.
 - Web Preview continua bloqueado na etapa de configuração/publicação do GitHub Pages por permissão administrativa da integração; não declarar site publicado.
+
+ 
+## Atualização de segurança e recursos — 28/12/2026
+
+- Removidos todos os privilégios de tabela e sequência do papel `anon` no schema `public`; verificação confirmou zero concessões restantes.
+- Confirmado que as 28 tabelas públicas têm RLS habilitado e políticas associadas.
+- Corrigido `leave_room_game`: só um participante real pode sair/abandonar uma partida; os quatro RPCs de jogo usam `search_path` vazio.
+- Perfil respeita visibilidade pública/amigos/privada na leitura direta; solicitações de amizade e mensagens privadas respeitam as preferências do destinatário.
+- Compras de presente para si mesmo adicionam itens ao inventário, debitam moedas no servidor e não geram diamantes; autoenvio em sala não conta para ranking.
+- Permanecem alertas do Advisor para 22 RPCs `SECURITY DEFINER` executáveis por usuários autenticados. São endpoints usados pelo app; devem continuar com verificações internas de identidade e autorização. Não foram bloqueados em massa para não quebrar recursos.
+- Permanece desativada a proteção do Supabase Auth contra senhas vazadas; a conexão disponível não oferece uma ação segura para alterar essa configuração. Ativar em Authentication > Settings > Password Security.
+- A autorização foi revisada estruturalmente; testes de ponta a ponta com duas contas reais e sessão autenticada ainda são necessários.
