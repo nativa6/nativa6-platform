@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'admin_frame.dart';
 
 const _violet = Color(0xFF9B6BFF);
 
@@ -99,7 +100,14 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (item['animation_key'] == 'admin_3d_frame_loop') ...[
-                    const Center(child: _AdminFramePreview()),
+                    Center(child: Nativa6AdminFrame(
+                      size: 180,
+                      child: Container(
+                        color: const Color(0xFF171020),
+                        alignment: Alignment.center,
+                        child: const Icon(Icons.shield_moon, size: 48, color: Color(0xFFE7D2FF)),
+                      ),
+                    )),
                   ] else ...[
                     const Icon(Icons.auto_awesome, size: 48, color: _violet),
                   ],
@@ -119,57 +127,6 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
             ),
         ]);
       },
-    ),
-  );
-}
-
-class _AdminFramePreview extends StatefulWidget {
-  const _AdminFramePreview();
-  @override
-  State<_AdminFramePreview> createState() => _AdminFramePreviewState();
-}
-
-class _AdminFramePreviewState extends State<_AdminFramePreview>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController controller = AnimationController(
-    vsync: this, duration: const Duration(seconds: 4),
-  )..repeat();
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    builder: (context, child) => Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, 0.0015)
-        ..rotateY((controller.value * 6.28318).toDouble() * 0.10)
-        ..rotateZ((controller.value * 6.28318).toDouble() * 0.015),
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(colors: [Color(0xFFE5C7FF), Color(0xFF8B45FF), Color(0xFF32105F), Color(0xFFC99BFF)]),
-          boxShadow: const [BoxShadow(color: Color(0x889B6BFF), blurRadius: 22, spreadRadius: 2)],
-        ),
-        child: Container(
-          width: 150, height: 150,
-          decoration: BoxDecoration(
-            color: const Color(0xFF171020),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFFFD9FF), width: 1.5),
-          ),
-          child: const Center(child: Text('ADM', style: TextStyle(
-            fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 4,
-            color: Color(0xFFE7D2FF),
-            shadows: [Shadow(color: _violet, blurRadius: 16), Shadow(color: Colors.white, blurRadius: 4)],
-          ))),
-        ),
-      ),
     ),
   );
 }
