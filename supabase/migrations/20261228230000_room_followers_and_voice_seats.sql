@@ -1,7 +1,7 @@
 -- Room followers and configurable voice-room seats.
 create table if not exists public.room_followers (
   room_id uuid not null references public.rooms(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
   created_at timestamptz not null default now(),
   primary key (room_id, user_id)
 );
