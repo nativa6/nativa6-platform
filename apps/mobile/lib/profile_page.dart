@@ -281,20 +281,26 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
     final myId = db.auth.currentUser?.id;
     if (myId == null) return;
     try {
-      final result = await Future.wait([
-        db.from('follows').select('follower_id').eq('following_id', widget.userId),
-        db.from('follows').select('following_id').eq('follower_id', widget.userId),
-        db.from('follows').select('follower_id')
-            .eq('follower_id', myId).eq('following_id', widget.userId).maybeSingle(),
-        db.from('friendships').select('friend_id')
-            .eq('user_id', myId).eq('friend_id', widget.userId).maybeSingle(),
-      ]);
+      final followerRows = await db.from('follows')
+          .select('follower_id').eq('following_id', widget.userId);
+      final followingRows = await db.from('follows')
+          .select('following_id').eq('follower_id', widget.userId);
+      final ownFollow = isSelf ? null : await db.from('follows')
+          .select('follower_id')
+          .eq('follower_id', myId)
+          .eq('following_id', widget.userId)
+          .maybeSingle();
+      final friendship = isSelf ? null : await db.from('friendships')
+          .select('friend_id')
+          .eq('user_id', myId)
+          .eq('friend_id', widget.userId)
+          .maybeSingle();
       if (!mounted) return;
       setState(() {
-        followersCount = (result[0] as List).length;
-        followingCount = (result[1] as List).length;
-        following = isSelf ? false : result[2] != null;
-        friends = isSelf ? false : result[3] != null;
+        followersCount = followerRows.length;
+        followingCount = followingRows.length;
+        following = ownFollow != null;
+        friends = friendship != null;
       });
     } catch (_) {}
   }
@@ -529,9 +535,9 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       child: FutureBuilder<List<Map<String, dynamic>>>(
                         future: photosFuture,
                         builder: (context, s) {
-                          if (s.hasError) return Text('Não foi possível carregar as fotos: ${s.error}');
+                          if (s.hasError) { return Text('Não foi possível carregar as fotos: ${s.error}'); }
                           final photos = s.data ?? [];
-                          if (photos.isEmpty) return const Text('Nenhuma foto adicional.');
+                          if (photos.isEmpty) { return const Text('Nenhuma foto adicional.'); }
                           return SizedBox(
                             height: 118,
                             child: ListView.separated(
@@ -563,9 +569,9 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                           if (s.connectionState == ConnectionState.waiting) {
                             return const Center(child: CircularProgressIndicator());
                           }
-                          if (s.hasError) return Text('Não foi possível carregar publicações: ${s.error}');
+                          if (s.hasError) { return Text('Não foi possível carregar publicações: ${s.error}'); }
                           final posts = s.data ?? [];
-                          if (posts.isEmpty) return const Text('Ainda não há publicações.');
+                          if (posts.isEmpty) { return const Text('Ainda não há publicações.'); }
                           return Column(
                             children: posts.map((post) => Card(
                               child: Padding(
