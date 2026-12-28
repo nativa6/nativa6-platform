@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -61,7 +63,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         });
 
       await activeRoom.connect(serverUrl, token);
-      await activeRoom.localParticipant.setMicrophoneEnabled(false);
+      await activeRoom.localParticipant!.setMicrophoneEnabled(false);
       await AudioManager.instance.setSpeakerOutputPreferred(true);
 
       if (mounted) {
@@ -93,7 +95,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     if (activeRoom == null || !connected) return;
     try {
       final enable = microphoneMuted;
-      await activeRoom.localParticipant.setMicrophoneEnabled(enable);
+      await activeRoom.localParticipant!.setMicrophoneEnabled(enable);
       if (mounted) setState(() => microphoneMuted = !enable);
     } catch (e) {
       if (mounted) {
