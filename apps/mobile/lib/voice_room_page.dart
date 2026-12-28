@@ -80,13 +80,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final rows = await db.from('room_members')
           .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url)')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
-      final count = await db.from('room_followers').count(CountOption.exact).eq('room_id', widget.roomId);
+      final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
       if (!mounted) return;
       setState(() {
         roomData = Map<String, dynamic>.from(room);
         members = List<Map<String, dynamic>>.from(rows);
-        followerCount = count;
+        followerCount = followerRows.length;
         following = mine != null;
       });
     } catch (e) {
