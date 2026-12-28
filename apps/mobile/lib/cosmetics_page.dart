@@ -68,9 +68,11 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
         ));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível atualizar: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível atualizar: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => busyId = null);
     }
@@ -220,9 +222,11 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
       });
       if (mounted) setState(() => item['is_active'] = value);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Falha ao alterar acessório: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Falha ao alterar acessório: $e')),
+        );
+      }
     }
   }
 
