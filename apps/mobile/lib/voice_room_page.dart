@@ -122,6 +122,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           if (mounted) setState(() => _entryAnnouncement = null);
         });
       }
+      if (_initialMemberSnapshotLoaded) {
+        _knownMemberIds.removeWhere((id) => !currentIds.contains(id));
+      }
       _knownMemberIds.addAll(currentIds);
       _initialMemberSnapshotLoaded = true;
       setState(() {
