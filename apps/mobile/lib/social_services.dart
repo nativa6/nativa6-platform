@@ -80,9 +80,16 @@ class Nativa6SocialService {
     final rows = await _db
         .from('conversation_members')
         .select('conversation_id,joined_at,conversations!inner(id,is_group,title,last_message_at)')
-        .eq('user_id', userId)
-        .order('joined_at', ascending: false);
-    return List<Map<String, dynamic>>.from(rows);
+        .eq('user_id', userId);
+    final result = List<Map<String, dynamic>>.from(rows);
+    result.sort((a, b) {
+      final aConversation = a['conversations'] as Map<String, dynamic>? ?? {};
+      final bConversation = b['conversations'] as Map<String, dynamic>? ?? {};
+      final aTime = DateTime.tryParse(aConversation['last_message_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = DateTime.tryParse(bConversation['last_message_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+    return result;
   }
 
   Future<List<Map<String, dynamic>>> messages(String conversationId) async {
@@ -105,12 +112,9 @@ class Nativa6SocialService {
       'sender_id': userId,
       'content': message,
     });
-    await _db
-        .from('conversations')
-        .update({
-          'last_message_at': DateTime.now().toUtc().toIso8601String(),
-        })
-        .eq('id', conversationId);
+    // The database trigger updates conversations.last_message_at securely.
+    // The client intentionally does not UPDATE conversations directly because
+    // members have read-only access to that table.
   }
 
   Future<void> likePost(String postId) async {
