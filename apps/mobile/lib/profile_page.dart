@@ -307,19 +307,23 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       if (following) {
         await db.from('follows').delete()
             .eq('follower_id', myId).eq('following_id', widget.userId);
-        if (mounted) setState(() {
-          following = false;
-          followersCount = (followersCount - 1).clamp(0, 1 << 30).toInt();
-        });
+        if (mounted) {
+          setState(() {
+            following = false;
+            followersCount = (followersCount - 1).clamp(0, 1 << 30).toInt();
+          });
+        }
       } else {
         await db.from('follows').insert({
           'follower_id': myId,
           'following_id': widget.userId,
         });
-        if (mounted) setState(() {
-          following = true;
-          followersCount++;
-        });
+        if (mounted) {
+          setState(() {
+            following = true;
+            followersCount++;
+          });
+        }
       }
     } catch (e) {
       if (mounted) {
