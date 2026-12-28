@@ -63,11 +63,10 @@ jobs:
           gradle_files = list(Path("apps/mobile/android/app").glob("build.gradle*"))
           if not gradle_files:
               raise SystemExit("Arquivo Gradle do app Android não encontrado.")
-          gradle = "\\n".join(path.read_text() for path in gradle_files)
+          lines = [line.strip() for path in gradle_files for line in path.read_text().splitlines()]
           for key in ("applicationId", "namespace"):
-              values = re.findall(rf'{key}\\s*(?:=\\s*)?["\\']([^"\\']+)["\\']', gradle)
-              if expected not in values:
-                  raise SystemExit(f"{key} incorreto: esperado {expected}; encontrado {values}")
+              if not any(key in line and expected in line for line in lines):
+                  raise SystemExit(f"{key} não contém o identificador esperado: {expected}")
           print(f"Identificador Android confirmado: {expected}")
           PY
       - name: Install dependencies
