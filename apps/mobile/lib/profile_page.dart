@@ -27,6 +27,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final relationship = TextEditingController();
   bool loading = true, saving = false, uploading = false;
   bool isOfficialAdmin = false;
+  bool adminFrameActive = false;
   bool showGender = true, showCity = true, showInterests = true, showRelationship = false;
   String gender = '';
   String? avatarUrl;
@@ -49,9 +50,12 @@ class _ProfilePageState extends State<ProfilePage> {
       final result = await Future.wait([
         db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
+        db.from('user_equipped_cosmetics').select('is_active').eq('user_id', id).eq('slot', 'frame').maybeSingle(),
       ]);
       final p = result[0];
       final d = result[1];
+      final equippedFrame = result[2];
+      adminFrameActive = equippedFrame != null && equippedFrame['is_active'] == true;
       if (p != null) {
         displayName.text = p['display_name']?.toString() ?? '';
         username.text = p['username']?.toString() ?? '';
@@ -174,7 +178,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Center(child: Column(children: [
         Stack(alignment: Alignment.bottomRight, children: [
-          if (isOfficialAdmin)
+          if (isOfficialAdmin && adminFrameActive)
             Nativa6AdminFrame(
               size: 144,
               child: CircleAvatar(

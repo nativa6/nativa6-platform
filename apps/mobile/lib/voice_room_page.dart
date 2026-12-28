@@ -79,7 +79,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
           .eq('id', widget.roomId).single();
       final rows = await db.from('room_members')
-          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role)')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active))')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
@@ -365,7 +365,11 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           ? const Icon(Icons.person, color: Colors.white70)
           : null,
     );
-    if (profile['public_id'] == 1 && profile['role'] == 'admin') {
+    final equipped = profile['user_equipped_cosmetics'];
+    final frameEnabled = equipped is List && equipped.any((item) =>
+        item is Map && item['slot'] == 'frame' && item['is_active'] == true);
+    if ((profile['public_id'] as num?)?.toInt() == 1 &&
+        profile['role'] == 'admin' && frameEnabled) {
       return Nativa6AdminFrame(size: radius * 2.8, child: avatar);
     }
     return avatar;
