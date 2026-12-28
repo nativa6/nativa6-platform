@@ -63,7 +63,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       liveRoom = active; pending = active;
       active.addListener(onRoomChanged);
       listener = active.createListener()
-        ..on<ParticipantConnectedEvent>((_) => onRoomChanged())
+        ..on<ParticipantConnectedEvent>((_) { onRoomChanged(); refreshSnapshot(); })
         ..on<ParticipantDisconnectedEvent>((_) => onRoomChanged())
         ..on<RoomDisconnectedEvent>((_) { if (mounted) setState(() => connected = false); });
       await active.connect(url, token);
