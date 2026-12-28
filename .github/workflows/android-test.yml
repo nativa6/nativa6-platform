@@ -22,7 +22,7 @@ jobs:
           cache: true
       - name: Generate Android runner
         run: |
-          flutter create --project-name nativa6_mobile --platforms android /tmp/nativa6_scaffold
+          flutter create --org com.nativa6 --project-name mobile --platforms android /tmp/nativa6_scaffold
           mkdir -p apps/mobile
           cp -R /tmp/nativa6_scaffold/android apps/mobile/android
           python3 - <<'PY'
@@ -30,9 +30,6 @@ jobs:
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
           import re
-          from pathlib import Path
-          manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
-          source = manifest.read_text()
           intent_filter = """    <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
                           <category android:name="android.intent.category.DEFAULT" />
