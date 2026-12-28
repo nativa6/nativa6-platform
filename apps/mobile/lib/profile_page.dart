@@ -279,7 +279,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Future<void> loadSocialState() async {
     final myId = db.auth.currentUser?.id;
-    if (myId == null || isSelf) return;
+    if (myId == null) return;
     try {
       final result = await Future.wait([
         db.from('follows').select('follower_id').eq('following_id', widget.userId),
@@ -293,8 +293,8 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       setState(() {
         followersCount = (result[0] as List).length;
         followingCount = (result[1] as List).length;
-        following = result[2] != null;
-        friends = result[3] != null;
+        following = isSelf ? false : result[2] != null;
+        friends = isSelf ? false : result[3] != null;
       });
     } catch (_) {}
   }
@@ -449,7 +449,6 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                             : Text('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.w600));
                       },
                     ),
-                    if (p['age'] != null) Text('${p['age']} anos'),
                     const SizedBox(height: 16),
                     Row(
                       children: [
