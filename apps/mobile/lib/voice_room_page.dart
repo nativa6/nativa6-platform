@@ -51,8 +51,61 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
     try{final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;if(mine==null||mine['seat_number']==null)throw Exception('Suba em uma cadeira para liberar o microfone.');if(mine['is_silenced']==true)throw Exception('Seu microfone está bloqueado pela moderação.');if(!_canPublish)throw Exception('O microfone está bloqueado pela moderação da sala.');final enable=_muted;await room.localParticipant!.setMicrophoneEnabled(enable);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':!enable});if(mounted)setState(()=>_muted=!enable);_refresh();}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha no microfone: $e')));}
   }
-  Future<void> _take(int n) async{try{await db.rpc('take_room_seat',params:{'p_room_id':widget.roomId,'p_seat_number':n});final members=await _members;final mine=members.where((m)=>m['user_id']==uid).firstOrNull;final room=_room;if(room!=null&&_connected&&_canPublish&&mine?['is_silenced']!=true){await room.localParticipant!.setMicrophoneEnabled(true);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':false});if(mounted)setState(()=>_muted=false);}else if(mounted)setState(()=>_muted=true);if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
-  Future<void> _unseat() async{final room=_room;if(room!=null)await room.localParticipant!.setMicrophoneEnabled(false);await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});if(mounted){setState(()=>_muted=true);_refresh();}}
+  Future<void> _take(int n) async {
+    try {
+      await db.rpc('take_room_seat', params: {
+        'p_room_id': widget.roomId,
+        'p_seat_number': n,
+      });
+      // Ocupar uma cadeira nunca ativa o microfone automaticamente.
+      // A pessoa precisa tocar no controle do microfone para começar a transmitir.
+      final room = _room;
+      if (room != null) {
+        await room.localParticipant?.setMicrophoneEnabled(false);
+      }
+      await db.rpc('set_room_microphone_muted', params: {
+        'p_room_id': widget.roomId,
+        'p_muted': true,
+      });
+      if (!mounted) return;
+      setState(() {
+        _muted = true;
+        _refresh();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+  Future<void> _unseat() async {
+    try {
+      final room = _room;
+      if (room != null) {
+        await room.localParticipant?.setMicrophoneEnabled(false);
+      }
+      await db.rpc('set_room_microphone_muted', params: {
+        'p_room_id': widget.roomId,
+        'p_muted': true,
+      });
+      await db.rpc('leave_room_seat', params: {
+        'p_room_id': widget.roomId,
+      });
+      if (!mounted) return;
+      setState(() {
+        _muted = true;
+        _refresh();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
   Future<void> _toggleSeatLock(int n) async{try{final lock=!_lockedSeats.contains(n);await db.rpc('set_room_seat_lock',params:{'p_room_id':widget.roomId,'p_seat_number':n,'p_locked':lock});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
   Future<void> _setChairCount(int count) async{try{await db.rpc('set_room_chair_count',params:{'p_room_id':widget.roomId,'p_count':count});if(mounted)_refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}}
 
