@@ -22,7 +22,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   EventsListener<RoomEvent>? listener;
   Timer? refreshTimer;
   bool connecting = true, connected = false, microphoneMuted = true;
-  bool speakerEnabled = true, leaving = false, following = false, busy = false;
+  bool speakerEnabled = true, leaving = false, following = false, busy = false, seatManageMode = false;
   String? errorMessage;
   Map<String, dynamic> roomData = {};
   List<Map<String, dynamic>> members = [];
@@ -240,7 +240,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
-      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: const Text('Bloquear ou liberar cadeiras'), subtitle: const Text('Toque em uma cadeira para alterar o cadeado'), onTap: () { Navigator.pop(ctx); }),
+      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
     ])));
   }
@@ -296,6 +296,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           ]),
         ),
         if (errorMessage != null && !connected) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorMessage!, style: const TextStyle(color: Colors.orangeAccent), textAlign: TextAlign.center)),
+        if (seatManageMode) const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 3), child: Text('Modo de edição: toque em uma cadeira para bloquear ou liberar.', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 11))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Row(children: [
           const Expanded(child: Text('PALCO DE VOZ', style: TextStyle(letterSpacing: 1.5, fontWeight: FontWeight.bold))),
           Text('$liveCount presentes', style: const TextStyle(color: Colors.white60, fontSize: 12)),
@@ -311,7 +312,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
             final profile = Map<String, dynamic>.from(member?['profiles'] as Map? ?? {});
             final mine = member?['user_id'] == myId;
             return GestureDetector(
-              onTap: () => selectSeat(number),
+              onTap: () => seatManageMode ? toggleSeatLock(number) : selectSeat(number),
               onLongPress: (isOwner || isModerator) ? () => toggleSeatLock(number) : null,
               child: Column(children: [
                 Expanded(child: Container(
