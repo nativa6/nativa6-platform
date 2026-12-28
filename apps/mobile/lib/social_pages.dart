@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'social_services.dart';
+import 'direct_chat_page.dart';
 import 'profile_page.dart';
 
 class SocialHubPage extends StatefulWidget {
@@ -109,22 +110,6 @@ class _ConversationsTabState extends State<ConversationsTab>{
  late Future<List<Map<String,dynamic>>> future;
  @override void initState(){super.initState();future=widget.service.conversations();}
  @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const Center(child:Text('Suas conversas aparecerão aqui.'));return ListView(children:rows.map((r){final conv=r['conversations'] as Map<String,dynamic>?;final id=r['conversation_id'].toString();return ListTile(leading:const CircleAvatar(child:Icon(Icons.chat)),title:Text((conv?['title']??'Conversa privada').toString()),subtitle:Text('Toque para abrir o histórico'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:id,title:(conv?['title']??'Conversa').toString(),service:widget.service))));}).toList());});
-}
-
-class DirectChatPage extends StatefulWidget {
- const DirectChatPage({super.key,required this.conversationId,required this.title,required this.service});
- final String conversationId,title;final Nativa6SocialService service;
- @override State<DirectChatPage> createState()=>_DirectChatPageState();
-}
-class _DirectChatPageState extends State<DirectChatPage>{
- final controller=TextEditingController();bool busy=false;late Future<List<Map<String,dynamic>>> future;
- @override void initState(){super.initState();future=widget.service.messages(widget.conversationId);}
- @override void dispose(){controller.dispose();super.dispose();}
- Future<void> send()async{final text=controller.text.trim();if(text.isEmpty)return;setState(()=>busy=true);try{await widget.service.sendMessage(widget.conversationId,text);controller.clear();setState(()=>future=widget.service.messages(widget.conversationId));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha ao enviar: $e')));}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),body:Column(children:[
-  Expanded(child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];return ListView.builder(reverse:false,itemCount:rows.length,itemBuilder:(c,i){final m=rows[i];final own=m['sender_id']==Supabase.instance.client.auth.currentUser?.id;return Align(alignment:own?Alignment.centerRight:Alignment.centerLeft,child:Card(child:Padding(padding:const EdgeInsets.all(12),child:Text(m['content'].toString()))));});})),
-  SafeArea(child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Expanded(child:TextField(controller:controller,decoration:const InputDecoration(hintText:'Mensagem'))),IconButton(onPressed:busy?null:send,icon:const Icon(Icons.send))])))
- ]));
 }
 
 class NotificationsTab extends StatefulWidget {
