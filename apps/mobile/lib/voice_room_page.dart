@@ -285,7 +285,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       ),
       body: SafeArea(child: Column(children: [
         if ((roomData['cover_url'] ?? '').toString().isNotEmpty)
-          SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_,__,___) => const SizedBox.shrink())),
+          SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
         Container(
           width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 12, 14, 10), padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const LinearGradient(colors: [Color(0xFF32135B), Color(0xFF171020), Color(0xFF24113E)]), border: Border.all(color: _violet.withOpacity(.5))),
@@ -356,7 +356,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
 
   Widget _avatar(Map<String, dynamic> profile, double radius) {
     final url = profile['avatar_url']?.toString();
-    if (url != null && url.isNotEmpty) return Image.network(url, fit: BoxFit.cover, errorBuilder: (_,__,___) => const Icon(Icons.person, color: Colors.white70));
+    if (url != null && url.isNotEmpty) return Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.person, color: Colors.white70));
     return const Icon(Icons.person, color: Colors.white70);
   }
 }
