@@ -44,6 +44,17 @@ jobs:
               source, count = re.subn(r"</activity>", intent_filter + "</activity>", source, count=1)
               if count != 1:
                   raise SystemExit("Manifesto Android sem fechamento de activity; deep link não aplicado.")
+          permissions = [
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CHANGE_NETWORK_STATE",
+              "android.permission.BLUETOOTH_CONNECT",
+          ]
+          for permission in permissions:
+              declaration = f'<uses-permission android:name="{permission}" />'
+              if declaration not in source:
+                  source = source.replace("<application", f"    {declaration}\\n    <application", 1)
           manifest.write_text(source)
           PY
       - name: Install dependencies
