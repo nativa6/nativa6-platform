@@ -32,6 +32,13 @@ jobs:
         working-directory: apps/mobile
         run: flutter create --project-name nativa6_mobile --platforms web .
 
+      # flutter create gera um widget_test.dart de exemplo que importa MyApp,
+      # mas este app usa Nativa6App. Remova apenas o teste de exemplo gerado;
+      # os testes reais do projeto permanecem intactos.
+      - name: Remove generated Flutter sample test
+        working-directory: apps/mobile
+        run: rm -f test/widget_test.dart
+
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
