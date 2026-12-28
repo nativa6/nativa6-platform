@@ -33,7 +33,30 @@ class Nativa6App extends StatelessWidget {
     theme: ThemeData(
       brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(seedColor: violet, brightness: Brightness.dark),
-      scaffoldBackgroundColor: const Color(0xFF100D16),
+      scaffoldBackgroundColor: const Color(0xFF0D0914),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF100A19),
+        foregroundColor: Colors.white,
+        centerTitle: false,
+        elevation: 0,
+        titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF171020),
+        indicatorColor: violet.withOpacity(.24),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          color: states.contains(WidgetState.selected) ? const Color(0xFFD7B7FF) : Colors.white60,
+          fontSize: 11,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        )),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF1A1324),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: violet.withOpacity(.18))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: violet, width: 1.4)),
+      ),
       useMaterial3: true,
     ),
     home: const AuthGate(),
