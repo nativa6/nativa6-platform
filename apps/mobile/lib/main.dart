@@ -5,8 +5,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:livekit_client/livekit_client.dart';
 import 'profile_page.dart';
 import 'social_pages.dart';
+import 'voice_room_page.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -14,6 +16,7 @@ const violet = Color(0xFF9B6BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LiveKitClient.initialize();
   await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());
 }
@@ -335,7 +338,7 @@ class _RoomsPageState extends State<RoomsPage> {
 
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('rooms')
-      .select('id, name, description, cover_url, is_live, profiles!rooms_owner_id_fkey(username)')
+      .select('id, name, description, cover_url, is_live, is_locked, profiles!rooms_owner_id_fkey(username)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -343,6 +346,97 @@ class _RoomsPageState extends State<RoomsPage> {
   Future<void> chooseRoomCover() async {
     final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 900, imageQuality: 85);
     if (photo != null && mounted) setState(() => selectedCover = photo);
+  }
+
+  Future<void> openPersonalVoiceRoom() async {
+    final db = Supabase.instance.client;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await db.rpc('get_or_create_personal_room');
+      final roomId = result.toString();
+      await db.rpc('join_voice_room', params: {
+        'p_room_id': roomId,
+        'p_password': null,
+      });
+      if (!mounted) return;
+      await navigator.push(MaterialPageRoute(
+        builder: (_) => VoiceRoomPage(roomId: roomId, roomName: 'Minha sala'),
+      ));
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Não foi possível abrir sua sala: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> enterRoom(
+    Map<String, dynamic> room, {
+    required bool openVoice,
+  }) async {
+    final db = Supabase.instance.client;
+    final roomId = room['id'].toString();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    String? password;
+
+    if (room['is_locked'] == true) {
+      final controller = TextEditingController();
+      password = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Sala privada'),
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Senha da sala'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: const Text('Entrar'),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (password == null) return;
+    }
+
+    try {
+      await db.rpc('join_voice_room', params: {
+        'p_room_id': roomId,
+        'p_password': password,
+      });
+      if (!mounted) return;
+      if (openVoice) {
+        await navigator.push(MaterialPageRoute(
+          builder: (_) => VoiceRoomPage(
+            roomId: roomId,
+            roomName: room['name'].toString(),
+          ),
+        ));
+      } else {
+        await navigator.push(MaterialPageRoute(
+          builder: (_) => RoomChatPage(
+            roomId: roomId,
+            roomName: room['name'].toString(),
+          ),
+        ));
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Não foi possível entrar na sala: $e')),
+        );
+      }
+    }
   }
 
   Future<void> createRoom() async {
@@ -362,10 +456,9 @@ class _RoomsPageState extends State<RoomsPage> {
         coverUrl = db.storage.from('room-covers').getPublicUrl(path);
       }
       final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
-      await db.from('room_members').insert({
-        'room_id': room['id'],
-        'user_id': userId,
-        'role': 'member',
+      await db.rpc('join_voice_room', params: {
+        'p_room_id': room['id'],
+        'p_password': null,
       });
       name.clear();
       selectedCover = null;
@@ -383,7 +476,13 @@ class _RoomsPageState extends State<RoomsPage> {
   @override
   Widget build(BuildContext context) => Column(children: [
     Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-      Row(children: [Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala'))),
+      Row(children: [
+        Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala'))),
+        IconButton(
+          tooltip: 'Minha sala de voz',
+          onPressed: openPersonalVoiceRoom,
+          icon: const Icon(Icons.mic, color: violet),
+        ),
         IconButton(tooltip: 'Foto da sala', onPressed: busy ? null : chooseRoomCover, icon: const Icon(Icons.add_photo_alternate_outlined)),
         IconButton(onPressed: busy ? null : createRoom, icon: const Icon(Icons.add_circle, color: violet)),
       ]),
@@ -402,47 +501,22 @@ class _RoomsPageState extends State<RoomsPage> {
             leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
             title: Text(room['name'].toString()),
             subtitle: Text(room['description']?.toString() ?? ''),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final db = Supabase.instance.client;
-              final userId = db.auth.currentUser!.id;
-              final roomId = room['id'].toString();
-              final navigator = Navigator.of(context);
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                final membership = await db.from('room_members')
-                    .select('left_at')
-                    .eq('room_id', roomId)
-                    .eq('user_id', userId)
-                    .maybeSingle();
-                if (membership == null) {
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
-                } else if (membership['left_at'] != null) {
-                  await db.from('room_members').delete()
-                      .eq('room_id', roomId)
-                      .eq('user_id', userId);
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
-                }
-                if (!mounted) return;
-                await navigator.push(MaterialPageRoute(
-                  builder: (_) => RoomChatPage(roomId: roomId, roomName: room['name'].toString()),
-                ));
-              } catch (e) {
-                if (mounted) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('Não foi possível entrar na sala: $e')),
-                  );
-                }
-              }
-            },
+            trailing: Wrap(
+              spacing: 2,
+              children: [
+                IconButton(
+                  tooltip: 'Chat da sala',
+                  onPressed: () => enterRoom(room, openVoice: false),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                ),
+                IconButton(
+                  tooltip: 'Entrar na sala de voz',
+                  onPressed: () => enterRoom(room, openVoice: true),
+                  icon: const Icon(Icons.mic, color: violet),
+                ),
+              ],
+            ),
+            onTap: () => enterRoom(room, openVoice: true),
           ));
         });
       },
@@ -495,7 +569,18 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.roomName)),
+    appBar: AppBar(
+      title: Text(widget.roomName),
+      actions: [
+        IconButton(
+          tooltip: 'Entrar na sala de voz',
+          onPressed: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
+          )),
+          icon: const Icon(Icons.mic, color: violet),
+        ),
+      ],
+    ),
     body: Column(children: [
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
