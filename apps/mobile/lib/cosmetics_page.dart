@@ -127,6 +127,13 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                   const SizedBox(height: 10),
                   Text(item['name'].toString(), style: Theme.of(context).textTheme.titleMedium),
                   Text(item['description']?.toString() ?? ''),
+                  if (item['slot'] == 'entry_effect') ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Quando você entrar em uma sala de voz, a animação será exibida para os participantes com seu nome.',
+                      style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 12),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Text('Quantidade: ${item['quantity']}'),
                   FilledButton.tonal(
@@ -225,7 +232,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                   ),
                   OutlinedButton.icon(
                     onPressed: saving ? null : () async {
-                      final file = await picker.pickImage(source: ImageSource.gallery);
+                      final file = await picker.pickMedia();
                       if (file != null) setDialogState(() => selectedFile = file);
                     },
                     icon: const Icon(Icons.image_outlined),
