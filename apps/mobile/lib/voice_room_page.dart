@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_frame.dart';
+import 'profile_page.dart';
 
 const _violet = Color(0xFF9B6BFF);
 const _deep = Color(0xFF100A19);
@@ -169,6 +170,15 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     }
   }
 
+  Future<void> openMemberProfile(Map<String, dynamic> member) async {
+    final userId = member['user_id']?.toString();
+    if (userId == null || userId.isEmpty || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PublicProfilePage(userId: userId)),
+    );
+  }
+
   Future<void> showMemberActions(Map<String, dynamic> member) async {
     final profile = Map<String, dynamic>.from(member['profiles'] as Map? ?? {});
     final id = member['user_id'].toString();
@@ -324,10 +334,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                 Expanded(child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
-                  child: ClipOval(child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : _avatar(profile, 26)),
+                  child: ClipOval(child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : GestureDetector(onTap: () => openMemberProfile(member), child: _avatar(profile, 26))),
                 )),
                 const SizedBox(height: 5),
-                Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
+                GestureDetector(onTap: member == null || locked ? null : () => openMemberProfile(member), child: Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10))),
                 if (member?['role'] == 'host') const Text('Anfitrião', style: TextStyle(color: Colors.amber, fontSize: 9))
                 else if (member?['role'] == 'moderator') const Text('ADM', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 9))
                 else if (member?['is_silenced'] == true) const Icon(Icons.mic_off, size: 10, color: Colors.orangeAccent),
