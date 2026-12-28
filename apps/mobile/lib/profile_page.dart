@@ -309,7 +309,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
             .eq('follower_id', myId).eq('following_id', widget.userId);
         if (mounted) setState(() {
           following = false;
-          followersCount = (followersCount - 1).clamp(0, 1 << 30);
+          followersCount = (followersCount - 1).clamp(0, 1 << 30).toInt();
         });
       } else {
         await db.from('follows').insert({
@@ -453,8 +453,8 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        _ProfileMetric(value: followersCount, label: 'Seguidores'),
-                        _ProfileMetric(value: followingCount, label: 'Seguindo'),
+                        Expanded(child: _ProfileMetric(value: followersCount, label: 'Seguidores')),
+                        Expanded(child: _ProfileMetric(value: followingCount, label: 'Seguindo')),
                         Expanded(
                           child: FutureBuilder<List<Map<String, dynamic>>>(
                             future: postsFuture,
@@ -615,13 +615,11 @@ class _ProfileMetric extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Column(
-      children: [
-        Text(value.toString(), style: Theme.of(context).textTheme.titleLarge),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(value.toString(), style: Theme.of(context).textTheme.titleLarge),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
   );
 }
 
