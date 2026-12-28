@@ -319,6 +319,51 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     }
   }
 
+  Future<void> replaceCosmeticAsset(Map<String, dynamic> item) async {
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+        throw Exception('O arquivo precisa ter até 10 MB.');
+      }
+      final extension = file.name.split('.').last.toLowerCase();
+      const allowed = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+      if (!allowed.contains(extension)) {
+        throw Exception('Formato não permitido. Use PNG, JPG, WEBP ou GIF.');
+      }
+      final contentType = switch (extension) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+        _ => 'image/jpeg',
+      };
+      final path = 'catalog/${db.auth.currentUser!.id}/replacement_${item['id']}_${DateTime.now().microsecondsSinceEpoch}.$extension';
+      await db.storage.from('cosmetics').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(contentType: contentType, upsert: false),
+      );
+      final assetUrl = db.storage.from('cosmetics').getPublicUrl(path);
+      await db.from('cosmetic_catalog').update({
+        'asset_url': assetUrl,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', item['id']);
+      if (!mounted) return;
+      setState(() {
+        item['asset_url'] = assetUrl;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Imagem de "${item['name']}" atualizada.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível atualizar a imagem: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> setCosmeticActive(Map<String, dynamic> item, bool value) async {
     try {
       await db.from('cosmetic_catalog').update({
@@ -355,6 +400,11 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
         for (final item in cosmetics)
           SwitchListTile(
+            secondary: IconButton(
+              tooltip: 'Atualizar imagem ou GIF',
+              onPressed: () => replaceCosmeticAsset(item),
+              icon: const Icon(Icons.image_outlined, color: _violet),
+            ),
             title: Text(item['name'].toString()),
             subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}'),
             value: item['is_active'] == true,
