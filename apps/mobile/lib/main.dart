@@ -156,7 +156,7 @@ class _LoginPageState extends State<LoginPage> {
             child: Text(signup ? 'Já tenho conta' : 'Criar uma conta')),
         ]),
       ),
-    )),
+    ))),
   );
 }
 
