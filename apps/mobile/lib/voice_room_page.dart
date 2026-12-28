@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'admin_frame.dart';
 
 const _violet = Color(0xFF9B6BFF);
 const _deep = Color(0xFF100A19);
@@ -78,7 +79,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
           .eq('id', widget.roomId).single();
       final rows = await db.from('room_members')
-          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url)')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role)')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
@@ -234,7 +235,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     controller.dispose();
     if (selected == null) return;
     try {
-      await db.from('rooms').update({'chair_count': selected}).eq('id', widget.roomId).eq('owner_id', myId);
+      await db.rpc('set_room_chair_count', params: {'p_room_id': widget.roomId, 'p_count': selected});
       await refreshSnapshot();
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e'))); }
   }
@@ -356,7 +357,17 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
 
   Widget _avatar(Map<String, dynamic> profile, double radius) {
     final url = profile['avatar_url']?.toString();
-    if (url != null && url.isNotEmpty) return Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.person, color: Colors.white70));
-    return const Icon(Icons.person, color: Colors.white70);
+    final avatar = CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFF21172E),
+      backgroundImage: url != null && url.isNotEmpty ? NetworkImage(url) : null,
+      child: url == null || url.isEmpty
+          ? const Icon(Icons.person, color: Colors.white70)
+          : null,
+    );
+    if (profile['public_id'] == 1 && profile['role'] == 'admin') {
+      return Nativa6AdminFrame(size: radius * 2.8, child: avatar);
+    }
+    return avatar;
   }
 }
