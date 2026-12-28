@@ -39,8 +39,10 @@ class _DirectChatPageState extends State<DirectChatPage> {
 
   void _scrollToLatest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      if (scroll.hasClients) {
+        scroll.animateTo(scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      }
     });
   }
 
