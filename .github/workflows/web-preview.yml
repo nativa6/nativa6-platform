@@ -1,0 +1,64 @@
+name: Nativa6 Web preview
+
+on:
+  push:
+    branches: [feature/livekit-voice-rooms]
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/web-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nativa6-web-preview
+  cancel-in-progress: true
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Flutter Web platform files
+        working-directory: apps/mobile
+        run: flutter create --project-name nativa6_mobile --platforms web .
+
+      # flutter create gera um widget_test.dart de exemplo que importa MyApp,
+      # mas este app usa Nativa6App. Remova apenas o teste de exemplo gerado;
+      # os testes reais do projeto permanecem intactos.
+      - name: Remove generated Flutter sample test
+        working-directory: apps/mobile
+        run: rm -f test/widget_test.dart
+
+      - name: Install dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: apps/mobile
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        working-directory: apps/mobile
+        run: flutter test
+
+      - name: Build Web
+        working-directory: apps/mobile
+        run: flutter build web --release --base-href "/nativa6-platform/"
+
+      - name: Upload Web preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: nativa6-web-preview
+          path: apps/mobile/build/web
+          retention-days: 14
+          if-no-files-found: error

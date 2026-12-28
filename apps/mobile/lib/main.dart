@@ -1,3 +1,4 @@
+import 'dart:async';
 // Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
 // Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
@@ -5,8 +6,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 import 'profile_page.dart';
 import 'social_pages.dart';
+import 'voice_room_page.dart';
+import 'room_games_panel.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -15,6 +19,7 @@ const violet = Color(0xFF9B6BFF);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
+  await LiveKitClient.initialize();
   runApp(const Nativa6App());
 }
 
@@ -196,25 +201,46 @@ class _FeedPageState extends State<FeedPage> {
   }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .select('id, author_id, content, media_url, created_at, post_likes(user_id), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<void> deletePost(String postId) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('Excluir publicação?'),
+      content: const Text('Essa ação não pode ser desfeita.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
+      ],
+    ));
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.from('posts').delete()
+        .eq('id', postId)
+        .eq('author_id', Supabase.instance.client.auth.currentUser!.id);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível excluir: $e')));
+    }
+  }
+
   Future<void> commentOnPost(String postId) async {
-    final input = TextEditingController();
+    String content = '';
     final messenger = ScaffoldMessenger.of(context);
-    final content = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+    final result = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Comentar publicação'),
-      content: TextField(controller: input, autofocus: true, maxLines: 3, maxLength: 2000,
+      content: TextField(autofocus: true, maxLines: 3, maxLength: 2000,
+        onChanged: (value) => content = value,
         decoration: const InputDecoration(hintText: 'Escreva um comentário')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Enviar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, content.trim()), child: const Text('Enviar')),
       ],
     ));
-    input.dispose();
-    if (content == null || content.isEmpty) return;
+    if (result == null || result.isEmpty) return;
+    content = result;
     try {
       await Supabase.instance.client.from('post_comments').insert({
         'post_id': postId, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'content': content,
@@ -285,18 +311,43 @@ class _FeedPageState extends State<FeedPage> {
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
                   if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Text('Não foi possível carregar a foto.')))),
-                  Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
+                  Row(children: [
+                    const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent),
+                    const SizedBox(width: 5),
+                    Text('${(post['post_likes'] as List? ?? []).length} curtidas'),
+                  ]),
                 ]),
                 trailing: Wrap(children: [
-                  IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
-                    try {
-                      await Supabase.instance.client.from('post_likes').upsert({
-                        'post_id': post['id'], 'user_id': Supabase.instance.client.auth.currentUser!.id,
-                      }, onConflict: 'post_id,user_id');
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
-                    } catch (e) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
-                    }
+                  if (post['author_id'] == Supabase.instance.client.auth.currentUser!.id)
+                    IconButton(tooltip: 'Excluir publicação', icon: const Icon(Icons.delete_outline), onPressed: () => deletePost(post['id'].toString())),
+                  Builder(builder: (buttonContext) {
+                    final likes = List<Map<String, dynamic>>.from(post['post_likes'] as List? ?? []);
+                    final userId = Supabase.instance.client.auth.currentUser!.id;
+                    final liked = likes.any((like) => like['user_id'] == userId);
+                    return IconButton(
+                      tooltip: liked ? 'Retirar curtida' : 'Curtir',
+                      icon: Icon(liked ? Icons.favorite : Icons.favorite_border,
+                        color: liked ? Colors.pinkAccent : null),
+                      onPressed: () async {
+                        try {
+                          final db = Supabase.instance.client;
+                          if (liked) {
+                            await db.from('post_likes').delete()
+                              .eq('post_id', post['id']).eq('user_id', userId);
+                          } else {
+                            await db.from('post_likes').insert({
+                              'post_id': post['id'], 'user_id': userId,
+                            });
+                          }
+                          if (buttonContext.mounted) setState(() {});
+                        } catch (e) {
+                          if (buttonContext.mounted) {
+                            ScaffoldMessenger.of(buttonContext).showSnackBar(
+                              SnackBar(content: Text('Falha ao atualizar curtida: $e')));
+                          }
+                        }
+                      },
+                    );
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
@@ -318,67 +369,21 @@ class RoomsPage extends StatefulWidget {
 }
 
 class _RoomsPageState extends State<RoomsPage> {
-  final name = TextEditingController();
-  final picker = ImagePicker();
-  XFile? selectedCover;
-  bool busy = false;
-
   Future<List<Map<String, dynamic>>> load() async {
-    final rows = await Supabase.instance.client.from('rooms')
-      .select('id, name, description, cover_url, is_live, profiles!rooms_owner_id_fkey(username)')
+    final db = Supabase.instance.client;
+    await db.rpc('get_or_create_personal_room');
+    final rows = await db.from('rooms')
+      .select('id, owner_id, name, description, cover_url, is_live, room_kind, is_locked, chair_count, profiles!rooms_owner_id_fkey(username)')
+      .eq('is_archived', false)
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> chooseRoomCover() async {
-    final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 900, imageQuality: 85);
-    if (photo != null && mounted) setState(() => selectedCover = photo);
-  }
-
-  Future<void> createRoom() async {
-    if (name.text.trim().isEmpty) return;
-    setState(() => busy = true);
-    try {
-      final db = Supabase.instance.client;
-      final userId = db.auth.currentUser!.id;
-      String? coverUrl;
-      if (selectedCover != null) {
-        final bytes = await selectedCover!.readAsBytes();
-        if (bytes.length > 8 * 1024 * 1024) throw Exception('A foto da sala deve ter até 8 MB.');
-        final ext = selectedCover!.name.split('.').last.toLowerCase();
-        if (!['jpg','jpeg','png','webp'].contains(ext)) throw Exception('Formato inválido. Use JPG, PNG ou WEBP.');
-        final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
-        await db.storage.from('room-covers').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
-        coverUrl = db.storage.from('room-covers').getPublicUrl(path);
-      }
-      final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
-      await db.from('room_members').insert({
-        'room_id': room['id'],
-        'user_id': userId,
-        'role': 'member',
-      });
-      name.clear();
-      selectedCover = null;
-      if (mounted) setState(() {});
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao criar sala: $e')));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
   @override
-  void dispose() { name.dispose(); super.dispose(); }
+  void dispose() { super.dispose(); }
 
   @override
   Widget build(BuildContext context) => Column(children: [
-    Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-      Row(children: [Expanded(child: TextField(controller: name, decoration: const InputDecoration(hintText: 'Nome da sala'))),
-        IconButton(tooltip: 'Foto da sala', onPressed: busy ? null : chooseRoomCover, icon: const Icon(Icons.add_photo_alternate_outlined)),
-        IconButton(onPressed: busy ? null : createRoom, icon: const Icon(Icons.add_circle, color: violet)),
-      ]),
-      if (selectedCover != null) ListTile(dense: true, leading: const Icon(Icons.image), title: Text(selectedCover!.name), trailing: IconButton(onPressed: () => setState(() => selectedCover = null), icon: const Icon(Icons.close))),
-    ])),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
       future: load(),
       builder: (context, snapshot) {
@@ -391,36 +396,67 @@ class _RoomsPageState extends State<RoomsPage> {
           return Card(child: ListTile(
             leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
             title: Text(room['name'].toString()),
-            subtitle: Text(room['description']?.toString() ?? ''),
-            trailing: const Icon(Icons.chevron_right),
+            subtitle: Text([
+              room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala'),
+              room['is_locked'] == true ? 'Trancada' : 'Pública',
+            ].where((v) => v.toString().isNotEmpty).join(' • ')),
+            trailing: room['owner_id'] == Supabase.instance.client.auth.currentUser!.id
+              ? PopupMenuButton<String>(
+                  onSelected: (value) async {
+                    final setPassword = value == 'lock';
+                    String enteredPassword = '';
+                    final password = setPassword ? await showDialog<String>(context: context, builder: (c) => AlertDialog(
+                      title: const Text('Trancar sala'),
+                      content: TextField(autofocus: true, keyboardType: TextInputType.number,
+                        maxLength: 6, obscureText: true, onChanged: (v) => enteredPassword = v,
+                        decoration: const InputDecoration(labelText: 'Senha de seis números')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+                        FilledButton(onPressed: () => Navigator.pop(c, enteredPassword), child: const Text('Salvar')),
+                      ],
+                    )) : '';
+                    if (setPassword && (password == null || !RegExp(r'^[0-9]{6}$').hasMatch(password))) {
+                      if (password != null && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A senha precisa ter exatamente seis números.')));
+                      return;
+                    }
+                    try {
+                      await Supabase.instance.client.rpc('set_room_password', params: {
+                        'p_room_id': room['id'], 'p_password': setPassword ? password : null,
+                      });
+                      if (mounted) setState(() {});
+                    } catch (e) {
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar a senha: $e')));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'lock', child: Text(room['is_locked'] == true ? 'Trocar senha' : 'Trancar com senha')),
+                    if (room['is_locked'] == true) const PopupMenuItem(value: 'unlock', child: Text('Destrancar sala')),
+                  ],
+                  icon: Icon(room['is_locked'] == true ? Icons.lock : Icons.more_vert),
+                )
+              : Icon(room['is_locked'] == true ? Icons.lock : Icons.chevron_right),
             onTap: () async {
               final db = Supabase.instance.client;
-              final userId = db.auth.currentUser!.id;
               final roomId = room['id'].toString();
               final navigator = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
               try {
-                final membership = await db.from('room_members')
-                    .select('left_at')
-                    .eq('room_id', roomId)
-                    .eq('user_id', userId)
-                    .maybeSingle();
-                if (membership == null) {
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
-                } else if (membership['left_at'] != null) {
-                  await db.from('room_members').delete()
-                      .eq('room_id', roomId)
-                      .eq('user_id', userId);
-                  await db.from('room_members').insert({
-                    'room_id': roomId,
-                    'user_id': userId,
-                    'role': 'member',
-                  });
+                String? roomPassword;
+                if (room['is_locked'] == true && room['owner_id'] != db.auth.currentUser!.id) {
+                  String enteredPassword = '';
+                  roomPassword = await showDialog<String>(context: context, builder: (c) => AlertDialog(
+                    title: const Text('Sala trancada'),
+                    content: TextField(autofocus: true, keyboardType: TextInputType.number,
+                      maxLength: 6, obscureText: true, onChanged: (v) => enteredPassword = v,
+                      decoration: const InputDecoration(labelText: 'Digite a senha de seis números')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+                      FilledButton(onPressed: () => Navigator.pop(c, enteredPassword), child: const Text('Entrar')),
+                    ],
+                  ));
+                  if (roomPassword == null) return;
                 }
+                await db.rpc('join_voice_room', params: {'p_room_id': roomId, 'p_password': roomPassword});
                 if (!mounted) return;
                 await navigator.push(MaterialPageRoute(
                   builder: (_) => RoomChatPage(roomId: roomId, roomName: room['name'].toString()),
@@ -460,6 +496,114 @@ class _RoomChatPageState extends State<RoomChatPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<bool> canManageRoom() async {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser!.id;
+    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
+    if (room?['owner_id'] == uid) return true;
+    final member = await db.from('room_members').select('role')
+      .eq('room_id', widget.roomId).eq('user_id', uid).isFilter('left_at', null).maybeSingle();
+    return member?['role'] == 'moderator';
+  }
+
+  Future<void> clearMessages() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: const Text('Limpar mensagens da sala?'),
+      content: const Text('As mensagens desta sala serão apagadas para todos.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Limpar')),
+      ],
+    ));
+    if (confirmed != true) return;
+    try {
+      final count = await Supabase.instance.client.rpc('clear_room_messages', params: {'p_room_id': widget.roomId});
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count mensagem(ns) apagada(s).')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível limpar: $e')));
+    }
+  }
+
+  Future<void> openMemberOptions(String userId, String username) async {
+    final db = Supabase.instance.client;
+    final currentId = db.auth.currentUser!.id;
+    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
+    final ownerId = room?['owner_id']?.toString();
+    final actor = await db.from('room_members').select('role')
+      .eq('room_id', widget.roomId).eq('user_id', currentId).isFilter('left_at', null).maybeSingle();
+    final target = await db.from('room_members').select('role,is_silenced')
+      .eq('room_id', widget.roomId).eq('user_id', userId).isFilter('left_at', null).maybeSingle();
+    final isOwner = ownerId == currentId;
+    final isAdmin = actor?['role'] == 'moderator';
+    final targetRole = target?['role']?.toString();
+    final isSilenced = target?['is_silenced'] == true;
+    if (!mounted) return;
+    final action = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(title: Text('@$username'), subtitle: const Text('Perfil e opções da sala')),
+        ListTile(leading: const Icon(Icons.person_outline), title: const Text('Ver perfil'),
+          onTap: () => Navigator.pop(c, 'profile')),
+        if (userId != ownerId && targetRole != null && (isOwner || isAdmin)) ...[
+          if (isOwner)
+            ListTile(leading: Icon(targetRole == 'moderator' ? Icons.remove_moderator : Icons.admin_panel_settings),
+              title: Text(targetRole == 'moderator' ? 'Retirar cargo de ADM' : 'Dar cargo de ADM'),
+              onTap: () => Navigator.pop(c, targetRole == 'moderator' ? 'demote_admin' : 'promote_admin')),
+          if (targetRole != 'moderator' || isOwner)
+            ListTile(leading: Icon(isSilenced ? Icons.volume_up : Icons.volume_off),
+              title: Text(isSilenced ? 'Remover silêncio' : 'Silenciar'),
+              onTap: () => Navigator.pop(c, isSilenced ? 'unsilence' : 'silence')),
+          if (targetRole != 'moderator' || isOwner)
+            ListTile(leading: const Icon(Icons.person_remove, color: Colors.redAccent),
+              title: const Text('Remover da sala'),
+              onTap: () => Navigator.pop(c, 'remove')),
+        ],
+      ],
+    )));
+    if (action == null || !mounted) return;
+    if (action == 'profile') {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: userId)));
+      return;
+    }
+    try {
+      final result = await db.functions.invoke('room-moderation', body: {
+        'room_id': widget.roomId, 'target_user_id': userId, 'action': action,
+      });
+      if (result.status < 200 || result.status >= 300) {
+        throw Exception('Não foi possível aplicar a moderação.');
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ação aplicada à pessoa na sala.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível aplicar a ação: $e')));
+    }
+  }
+
+  Future<void> inviteUser() async {
+    String enteredUsername = '';
+    final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Convidar para a sala'),
+      content: TextField(autofocus: true, onChanged: (v) => enteredUsername = v,
+        decoration: const InputDecoration(labelText: 'Nome de usuário')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, enteredUsername.trim()), child: const Text('Convidar')),
+      ],
+    ));
+    if (username == null || username.isEmpty) return;
+    try {
+      await Supabase.instance.client.rpc('invite_user_to_room', params: {'p_room_id': widget.roomId, 'p_username': username});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite enviado.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível convidar: $e')));
+    }
+  }
+
   Future<void> send() async {
     final content = controller.text.trim();
     if (content.isEmpty) return;
@@ -481,12 +625,43 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 
   @override
-  void dispose() { controller.dispose(); super.dispose(); }
+  void dispose() {
+    unawaited(Supabase.instance.client.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}).catchError((_) => null));
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.roomName)),
+    appBar: AppBar(
+      title: Text(widget.roomName),
+      actions: [
+        IconButton(
+          tooltip: 'Jogos da sala',
+          icon: const Icon(Icons.sports_esports),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: const Color(0xFF100D16),
+            builder: (sheetContext) => SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.86,
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 12, bottom: 24),
+                  child: RoomGamesPanel(roomId: widget.roomId),
+                ),
+              ),
+            ),
+          ),
+        ),
+        FutureBuilder<bool>(future: canManageRoom(), builder: (context, snapshot) => snapshot.data == true
+          ? IconButton(tooltip: 'Limpar mensagens', icon: const Icon(Icons.delete_sweep_outlined), onPressed: clearMessages)
+          : const SizedBox.shrink()),
+        IconButton(tooltip: 'Convidar usuário', icon: const Icon(Icons.person_add_alt_1), onPressed: inviteUser),
+      ],
+    ),
     body: Column(children: [
+      VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: load(),
         builder: (context, snapshot) {
@@ -499,7 +674,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
             return ListTile(leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
               title: Text(msg['content'].toString()),
               subtitle: Text('@${profile?['username'] ?? 'usuário'}'),
-              onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))));
+              onTap: profile?['id'] == null ? null : () => openMemberOptions(profile!['id'].toString(), (profile['username'] ?? 'usuário').toString()));
           });
         },
       )),
