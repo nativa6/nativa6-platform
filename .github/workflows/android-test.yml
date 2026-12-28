@@ -1,4 +1,4 @@
-name: Nativa6 beta Android build
+name: Nativa6 Android - build de testes
 
 on:
   push:
@@ -58,6 +58,6 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: nativa6-beta-android
+          name: nativa6-android-test
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
