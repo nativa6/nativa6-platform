@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'solo_tic_tac_toe_page.dart';
+
 const _gamePurple = Color(0xFF9B6BFF);
 const _gamePanel = Color(0xFF191321);
 
@@ -235,12 +237,20 @@ class _RoomGamesPanelState extends State<RoomGamesPanel> {
         const SizedBox(height: 10),
         FilledButton.icon(onPressed: _busy ? null : _createTicTacToe, icon: const Icon(Icons.add), label: const Text('Criar Jogo da Velha')),
         const SizedBox(height: 8),
-        const Text('Outros jogos serão liberados após implementação.', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white70, fontSize: 12)),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SoloTicTacToePage()),
+            );
+          },
+          icon: const Icon(Icons.smart_toy_outlined),
+          label: const Text('Jogar sozinho contra o bot'),
+        ),
         const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final name in ['UNO', 'Ludo', 'Dominó', 'Damas', 'Xadrez', 'Memória'])
-            Chip(avatar: const Icon(Icons.lock_outline, size: 14), label: Text(name), visualDensity: VisualDensity.compact, backgroundColor: const Color(0xFF241C30)),
-        ]),
+        const Text(
+          'Disponível agora: Jogo da Velha solo contra bot e partidas multiplayer. Outros jogos só serão exibidos quando estiverem implementados.',
+          style: TextStyle(fontSize: 11, color: Colors.white60),
+        ),
         const SizedBox(height: 8),
         if (_loading) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
         else if (_loadError != null) Column(children: [
