@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'cosmetics_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -22,6 +23,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final languages = TextEditingController();
   final relationship = TextEditingController();
   bool loading = true, saving = false, uploading = false;
+  bool isOfficialAdmin = false;
   bool showGender = true, showCity = true, showInterests = true, showRelationship = false;
   String gender = '';
   String? avatarUrl;
@@ -43,7 +45,7 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final id = db.auth.currentUser!.id;
       final result = await Future.wait([
-        db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id').eq('id', id).maybeSingle(),
+        db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
         db.from('wallets').select('balance').eq('user_id', id).maybeSingle(),
       ]);
@@ -57,6 +59,7 @@ class _ProfilePageState extends State<ProfilePage> {
         country.text = p['country']?.toString() ?? '';
         avatarUrl = p['avatar_url']?.toString();
         publicId = (p['public_id'] as num?)?.toInt();
+        isOfficialAdmin = p['public_id'] == 1 && p['role'] == 'admin';
       }
       if (d != null) {
         birthDate = DateTime.tryParse(d['birth_date']?.toString() ?? '');
@@ -209,6 +212,21 @@ class _ProfilePageState extends State<ProfilePage> {
       OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(
         builder: (_) => PublicProfilePage(userId: db.auth.currentUser!.id)),
         ), icon: const Icon(Icons.visibility), label: const Text('Visualizar perfil público')),
+      Card(child: ListTile(
+        leading: const Icon(Icons.backpack_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Minha bolsa'),
+        subtitle: const Text('Molduras, efeitos de entrada e acessórios'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CosmeticsBagPage())),
+      )),
+      if (isOfficialAdmin)
+        Card(child: ListTile(
+          leading: const Icon(Icons.admin_panel_settings, color: Color(0xFFB78BFF)),
+          title: const Text('Painel administrativo'),
+          subtitle: const Text('Acesso exclusivo do administrador oficial'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6AdminPage())),
+        )),
       Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet), title: const Text('Saldo de teste'),
         subtitle: Text(balance.toString() + ' moedas (somente leitura)'))),
     ]);
