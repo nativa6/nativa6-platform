@@ -1,5 +1,5 @@
 // Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
-// Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
+// Mantemos Material 3 para uma interface consistente entre plataformas.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
@@ -23,7 +23,7 @@ class Nativa6App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Nativa6 Beta',
+    title: 'Nativa6',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
