@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'admin_frame.dart';
+import 'cosmetic_frame.dart';
 import 'profile_page.dart';
+import 'room_games_panel.dart';
 
 const _violet = Color(0xFF9B6BFF);
 const _deep = Color(0xFF100A19);
@@ -80,7 +81,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
           .eq('id', widget.roomId).single();
       final rows = await db.from('room_members')
-          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active))')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active,cosmetic_id,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)))')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
@@ -250,10 +251,34 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e'))); }
   }
 
+  Future<void> showRoomGames() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _deep,
+      builder: (sheetContext) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .92,
+        minChildSize: .55,
+        maxChildSize: .96,
+        builder: (context, scrollController) => SingleChildScrollView(
+          controller: scrollController,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: RoomGamesPanel(roomId: widget.roomId),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> openMoreMenu() async {
     await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
       ListTile(leading: const Icon(Icons.people_outline), title: const Text('Seguidores da sala'), subtitle: Text('$followerCount seguidores'), onTap: () { Navigator.pop(ctx); showFollowers(); }),
       ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
+      ListTile(leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos da sala'), subtitle: const Text('Jogue enquanto conversa por voz'), onTap: () { Navigator.pop(ctx); showRoomGames(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
@@ -334,7 +359,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                 Expanded(child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
-                  child: ClipOval(child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : GestureDetector(onTap: () => openMemberProfile(member), child: _avatar(profile, 26))),
+                  child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : GestureDetector(onTap: () => openMemberProfile(member), child: _avatar(profile, 26)),
                 )),
                 const SizedBox(height: 5),
                 GestureDetector(onTap: member == null || locked ? null : () => openMemberProfile(member), child: Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10))),
@@ -376,12 +401,43 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           : null,
     );
     final equipped = profile['user_equipped_cosmetics'];
-    final frameEnabled = equipped is List && equipped.any((item) =>
-        item is Map && item['slot'] == 'frame' && item['is_active'] == true);
-    if ((profile['public_id'] as num?)?.toInt() == 1 &&
-        profile['role'] == 'admin' && frameEnabled) {
-      return Nativa6AdminFrame(size: radius * 2.8, child: avatar);
+    Map<String, dynamic>? frame;
+    Map<String, dynamic>? entryEffect;
+    if (equipped is List) {
+      for (final raw in equipped) {
+        if (raw is! Map || raw['is_active'] != true) continue;
+        if (raw['slot'] == 'frame') frame = Map<String, dynamic>.from(raw);
+        if (raw['slot'] == 'entry_effect') entryEffect = Map<String, dynamic>.from(raw);
+      }
     }
-    return avatar;
+
+    Widget result = avatar;
+    if (frame != null) {
+      final catalog = Map<String, dynamic>.from(frame['cosmetic_catalog'] as Map? ?? {});
+      final animationKey = catalog['animation_key']?.toString();
+      final isOfficialAdmin = (profile['public_id'] as num?)?.toInt() == 1 &&
+          profile['role'] == 'admin';
+      if (animationKey != 'admin_3d_frame_loop' || isOfficialAdmin) {
+        result = Nativa6CosmeticFrame(
+          size: radius * 2.8,
+          assetUrl: catalog['asset_url']?.toString(),
+          animationKey: animationKey,
+          child: avatar,
+        );
+      }
+    }
+    if (entryEffect != null) {
+      final catalog = Map<String, dynamic>.from(entryEffect['cosmetic_catalog'] as Map? ?? {});
+      final effectUrl = catalog['asset_url']?.toString() ?? '';
+      if (effectUrl.isNotEmpty) {
+        result = Nativa6EntryEffect(
+          key: ValueKey('entry-effect-${profile['id']}'),
+          assetUrl: effectUrl,
+          size: radius * 2.8,
+          child: result,
+        );
+      }
+    }
+    return result;
   }
 }

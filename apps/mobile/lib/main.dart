@@ -20,7 +20,9 @@ const violet = Color(0xFF9B6BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await Firebase.initializeApp();
+  }
   await LiveKitClient.initialize();
   await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());

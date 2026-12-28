@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
-import 'admin_frame.dart';
+import 'cosmetic_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
 
@@ -28,6 +28,9 @@ class _ProfilePageState extends State<ProfilePage> {
   bool loading = true, saving = false, uploading = false;
   bool isOfficialAdmin = false;
   bool adminFrameActive = false;
+  String? frameAssetUrl;
+  String? frameAnimationKey;
+  String? bannerAssetUrl;
   bool showGender = true, showCity = true, showInterests = true, showRelationship = false;
   String gender = '';
   String? avatarUrl;
@@ -47,15 +50,24 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> load() async {
     try {
       final id = db.auth.currentUser!.id;
-      final result = await Future.wait([
+      final result = await Future.wait<dynamic>([
         db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
-        db.from('user_equipped_cosmetics').select('is_active').eq('user_id', id).eq('slot', 'frame').maybeSingle(),
+        db.from('user_equipped_cosmetics').select('slot,is_active,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)').eq('user_id', id).eq('is_active', true),
       ]);
       final p = result[0];
       final d = result[1];
-      final equippedFrame = result[2];
-      adminFrameActive = equippedFrame != null && equippedFrame['is_active'] == true;
+      final equippedRows = List<Map<String, dynamic>>.from(result[2] as List);
+      for (final equipped in equippedRows) {
+        final catalog = Map<String, dynamic>.from(equipped['cosmetic_catalog'] as Map? ?? {});
+        if (equipped['slot'] == 'frame') {
+          adminFrameActive = true;
+          frameAssetUrl = catalog['asset_url']?.toString();
+          frameAnimationKey = catalog['animation_key']?.toString();
+        } else if (equipped['slot'] == 'banner') {
+          bannerAssetUrl = catalog['asset_url']?.toString();
+        }
+      }
       if (p != null) {
         displayName.text = p['display_name']?.toString() ?? '';
         username.text = p['username']?.toString() ?? '';
@@ -176,11 +188,15 @@ class _ProfilePageState extends State<ProfilePage> {
     final dateText = birthDate == null ? 'Data de nascimento' :
       birthDate!.day.toString().padLeft(2, '0') + '/' + birthDate!.month.toString().padLeft(2, '0') + '/' + birthDate!.year.toString();
     return ListView(padding: const EdgeInsets.all(16), children: [
+      if (bannerAssetUrl != null && bannerAssetUrl!.isNotEmpty)
+        ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(bannerAssetUrl!, height: 150, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
       Center(child: Column(children: [
         Stack(alignment: Alignment.bottomRight, children: [
-          if (isOfficialAdmin && adminFrameActive)
-            Nativa6AdminFrame(
+          if (adminFrameActive && (frameAnimationKey != 'admin_3d_frame_loop' || isOfficialAdmin))
+            Nativa6CosmeticFrame(
               size: 144,
+              assetUrl: frameAssetUrl,
+              animationKey: frameAnimationKey,
               child: CircleAvatar(
                 backgroundColor: const Color(0xFF171020),
                 backgroundImage: avatarUrl == null ? null : NetworkImage(avatarUrl!),
@@ -263,6 +279,10 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
   bool actionBusy = false;
   int followersCount = 0;
   int followingCount = 0;
+  bool publicFrameActive = false;
+  String? publicFrameAssetUrl;
+  String? publicFrameAnimationKey;
+  String? publicBannerAssetUrl;
 
   bool get isSelf => db.auth.currentUser?.id == widget.userId;
 
@@ -284,6 +304,29 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         .limit(20)
         .then((rows) => List<Map<String, dynamic>>.from(rows));
     loadSocialState();
+    loadPublicCosmetics();
+  }
+
+  Future<void> loadPublicCosmetics() async {
+    try {
+      final rows = await db.from('user_equipped_cosmetics')
+          .select('slot,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
+          .eq('user_id', widget.userId)
+          .eq('is_active', true);
+      for (final row in List<Map<String, dynamic>>.from(rows)) {
+        final catalog = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map? ?? {});
+        if (row['slot'] == 'frame') {
+          publicFrameActive = true;
+          publicFrameAssetUrl = catalog['asset_url']?.toString();
+          publicFrameAnimationKey = catalog['animation_key']?.toString();
+        } else if (row['slot'] == 'banner') {
+          publicBannerAssetUrl = catalog['asset_url']?.toString();
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Perfil continua disponível mesmo quando não há acessórios ativos.
+    }
   }
 
   Future<void> loadSocialState() async {
@@ -423,12 +466,22 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         return ListView(
           padding: const EdgeInsets.only(bottom: 28),
           children: [
-            Container(
+            SizedBox(
               height: 112,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF241638), Color(0xFF5A348B), Color(0xFF171020)],
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (publicBannerAssetUrl != null && publicBannerAssetUrl!.isNotEmpty)
+                    Image.network(publicBannerAssetUrl!, fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xAA241638), Color(0x885A348B), Color(0xAA171020)],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Transform.translate(
@@ -438,12 +491,25 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 54,
-                      backgroundColor: const Color(0xFF21182D),
-                      backgroundImage: avatar == null ? null : NetworkImage(avatar),
-                      child: avatar == null ? const Icon(Icons.person, size: 52) : null,
-                    ),
+                    if (publicFrameActive)
+                      Nativa6CosmeticFrame(
+                        size: 150,
+                        assetUrl: publicFrameAssetUrl,
+                        animationKey: publicFrameAnimationKey,
+                        child: CircleAvatar(
+                          radius: 54,
+                          backgroundColor: const Color(0xFF21182D),
+                          backgroundImage: avatar == null ? null : NetworkImage(avatar),
+                          child: avatar == null ? const Icon(Icons.person, size: 52) : null,
+                        ),
+                      )
+                    else
+                      CircleAvatar(
+                        radius: 54,
+                        backgroundColor: const Color(0xFF21182D),
+                        backgroundImage: avatar == null ? null : NetworkImage(avatar),
+                        child: avatar == null ? const Icon(Icons.person, size: 52) : null,
+                      ),
                     const SizedBox(height: 10),
                     Row(
                       children: [

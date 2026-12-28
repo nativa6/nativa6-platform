@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_frame.dart';
 
@@ -151,6 +152,7 @@ class Nativa6AdminPage extends StatefulWidget {
 
 class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
   final db = Supabase.instance.client;
+  final picker = ImagePicker();
   bool loading = true;
   List<Map<String, dynamic>> cosmetics = [];
   String? error;
@@ -169,13 +171,151 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         throw Exception('Acesso restrito ao administrador oficial.');
       }
       final rows = await db.from('cosmetic_catalog')
-          .select('id,name,slot,description,is_active,animation_key')
+          .select('id,name,slot,description,is_active,animation_key,asset_url')
           .order('created_at', ascending: false);
       cosmetics = List<Map<String, dynamic>>.from(rows);
     } catch (e) {
       error = e.toString();
     } finally {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> publishNewCosmetic() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final name = TextEditingController();
+    final description = TextEditingController();
+    final animationKey = TextEditingController();
+    String slot = 'frame';
+    bool grantToAll = true;
+    bool saving = false;
+    XFile? selectedFile;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Publicar recurso na bolsa'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: name, maxLength: 80, decoration: const InputDecoration(labelText: 'Nome do recurso')),
+                  TextField(controller: description, maxLines: 2, decoration: const InputDecoration(labelText: 'Descrição')),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: slot,
+                    decoration: const InputDecoration(labelText: 'Categoria'),
+                    items: const [
+                      DropdownMenuItem(value: 'frame', child: Text('Moldura')),
+                      DropdownMenuItem(value: 'entry_effect', child: Text('Efeito de entrada')),
+                      DropdownMenuItem(value: 'banner', child: Text('Banner de perfil')),
+                      DropdownMenuItem(value: 'profile_badge', child: Text('Emblema de perfil')),
+                    ],
+                    onChanged: saving ? null : (value) => setDialogState(() => slot = value ?? 'frame'),
+                  ),
+                  TextField(controller: animationKey, decoration: const InputDecoration(labelText: 'Chave de animação (opcional)')),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Entregar a todos os usuários'),
+                    subtitle: const Text('O recurso aparecerá automaticamente na bolsa deles.'),
+                    value: grantToAll,
+                    onChanged: saving ? null : (value) => setDialogState(() => grantToAll = value),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: saving ? null : () async {
+                      final file = await picker.pickImage(source: ImageSource.gallery);
+                      if (file != null) setDialogState(() => selectedFile = file);
+                    },
+                    icon: const Icon(Icons.image_outlined),
+                    label: Text(selectedFile?.name ?? 'Escolher imagem ou GIF'),
+                  ),
+                  const Text('PNG, JPG, WEBP ou GIF • até 10 MB', style: TextStyle(fontSize: 11, color: Colors.white60)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: saving || selectedFile == null ? null : () async {
+                  if (name.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(content: Text('Informe o nome do recurso.')),
+                    );
+                    return;
+                  }
+                  setDialogState(() => saving = true);
+                  String? uploadedPath;
+                  try {
+                    final bytes = await selectedFile!.readAsBytes();
+                    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+                      throw Exception('O arquivo precisa ter até 10 MB.');
+                    }
+                    final extension = selectedFile!.name.split('.').last.toLowerCase();
+                    const allowed = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+                    if (!allowed.contains(extension)) {
+                      throw Exception('Formato não permitido. Use PNG, JPG, WEBP ou GIF.');
+                    }
+                    final contentType = switch (extension) {
+                      'png' => 'image/png',
+                      'webp' => 'image/webp',
+                      'gif' => 'image/gif',
+                      _ => 'image/jpeg',
+                    };
+                    final path = 'catalog/${db.auth.currentUser!.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
+                    await db.storage.from('cosmetics').uploadBinary(
+                      path,
+                      bytes,
+                      fileOptions: FileOptions(contentType: contentType, upsert: false),
+                    );
+                    uploadedPath = path;
+                    final assetUrl = db.storage.from('cosmetics').getPublicUrl(path);
+                    await db.rpc('publish_cosmetic', params: {
+                      'p_name': name.text.trim(),
+                      'p_slot': slot,
+                      'p_description': description.text.trim(),
+                      'p_asset_url': assetUrl,
+                      'p_animation_key': animationKey.text.trim().isEmpty ? null : animationKey.text.trim(),
+                      'p_metadata': {'source': 'nativa6_admin_panel'},
+                      'p_grant_to_all': grantToAll,
+                    });
+                    if (!dialogContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    if (mounted) {
+                      setState(() => loading = true);
+                      await load();
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('Recurso publicado e sincronizado com a bolsa.')),
+                      );
+                    }
+                  } catch (e) {
+                    if (uploadedPath != null) {
+                      try { await db.storage.from('cosmetics').remove([uploadedPath]); } catch (_) {}
+                    }
+                    if (dialogContext.mounted) {
+                      setDialogState(() => saving = false);
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
+                        SnackBar(content: Text('Não foi possível publicar: $e')),
+                      );
+                    }
+                  }
+                },
+                child: saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Publicar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      name.dispose();
+      description.dispose();
+      animationKey.dispose();
     }
   }
 
@@ -201,7 +341,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Painel administrativo')),
+    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? Center(child: Text(error!))
       : ListView(padding: const EdgeInsets.all(16), children: [
