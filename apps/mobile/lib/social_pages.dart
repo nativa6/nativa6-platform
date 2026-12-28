@@ -197,7 +197,7 @@ class _WalletTabState extends State<WalletTab>{
                   onChanged: (value) {
                     final parsed = int.tryParse(value);
                     setDialogState(() {
-                      quantity = parsed == null ? 1 : parsed.clamp(1, 100);
+                      quantity = parsed == null ? 1 : parsed.clamp(1, 100).toInt();
                     });
                   },
                 ),
