@@ -62,7 +62,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
         }, onConflict: 'user_id,slot');
       }
       if (mounted) {
-        setState(() => future = load());
+        setState(() { future = load(); });
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(item['equipped'] == true ? 'Acessório desativado.' : 'Acessório ativado.'),
         ));
