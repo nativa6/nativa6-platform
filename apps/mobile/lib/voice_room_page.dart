@@ -38,6 +38,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   }
 
   Future<void> connect() async {
+    Room? pendingRoom;
     try {
       final response = await db.functions.invoke(
         'livekit-token',
@@ -54,6 +55,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         roomOptions: RoomOptions(adaptiveStream: true, dynacast: true),
       );
       room = activeRoom;
+      pendingRoom = activeRoom;
       activeRoom.addListener(onRoomChanged);
       listener = activeRoom.createListener()
         ..on<ParticipantConnectedEvent>((_) => onRoomChanged())
@@ -76,6 +78,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         });
       }
     } catch (e) {
+      listener?.dispose();
+      listener = null;
+      pendingRoom?.removeListener(onRoomChanged);
+      try {
+        await pendingRoom?.disconnect();
+      } catch (_) {}
+      if (identical(room, pendingRoom)) room = null;
       if (mounted) {
         setState(() {
           connecting = false;
