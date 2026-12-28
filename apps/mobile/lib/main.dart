@@ -5,7 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:livekit_client/livekit_client.dart';
+import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
