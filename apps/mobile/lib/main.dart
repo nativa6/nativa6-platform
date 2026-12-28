@@ -100,6 +100,7 @@ class _LoginPageState extends State<LoginPage> {
   String gender = '';
   bool signup = false;
   bool busy = false;
+  bool passwordVisible = false;
   String? message;
 
   @override
@@ -143,53 +144,182 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> resetPassword() async {
+    final address = email.text.trim();
+    if (address.isEmpty) {
+      setState(() => message = 'Informe seu e-mail para receber o link de recuperação.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        address,
+        redirectTo: 'nativa6://login-callback/',
+      );
+      if (mounted) setState(() => message = 'Se o e-mail estiver cadastrado, você receberá o link de recuperação.');
+    } on AuthException catch (e) {
+      if (mounted) setState(() => message = e.message);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Não foi possível enviar o link: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  InputDecoration _loginDecoration(String label, IconData icon, {Widget? suffix}) =>
+      InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, color: const Color(0xFFE9D8FF)),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: const Color(0xDD0D0914),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(color: const Color(0xFFB58AFF).withOpacity(.42), width: 1.2),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: const BorderSide(color: Color(0xFFB64CFF), width: 1.8),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(22),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image.asset(
-              'assets/branding/nativa6_anonymous.jpg',
-              height: 238,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
+    backgroundColor: const Color(0xFF08050D),
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment.topCenter,
+              radius: 1.15,
+              colors: [Color(0xFF281044), Color(0xFF0B0711), Color(0xFF050408)],
             ),
           ),
-          const SizedBox(height: 22),
-          Text(signup ? 'Criar conta' : 'Entrar', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 18),
-          if (signup) ...[
-            TextField(controller: displayName, decoration: const InputDecoration(labelText: 'Nome de exibição')),
-            const SizedBox(height: 12),
-            TextField(controller: username, decoration: const InputDecoration(labelText: 'Nome de usuário')),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(onPressed: () async { final now = DateTime.now(); final picked = await showDatePicker(context: context, initialDate: DateTime(now.year - 18, now.month, now.day), firstDate: DateTime(1900), lastDate: now); if (picked != null) setState(() => birthDate = picked); }, icon: const Icon(Icons.calendar_month), label: Text(birthDate == null ? 'Data de nascimento' : birthDate!.day.toString() + '/' + birthDate!.month.toString() + '/' + birthDate!.year.toString())),
-            DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender, decoration: const InputDecoration(labelText: 'Sexo'), items: const [DropdownMenuItem(value: 'Feminino', child: Text('Feminino')), DropdownMenuItem(value: 'Masculino', child: Text('Masculino')), DropdownMenuItem(value: 'Outro', child: Text('Outro')), DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar'))], onChanged: (v) => setState(() => gender = v ?? '')),
-            TextField(controller: country, decoration: const InputDecoration(labelText: 'País')),
-            TextField(controller: city, decoration: const InputDecoration(labelText: 'Cidade')),
-            const SizedBox(height: 12),
-          ],
-          TextField(controller: email, keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'E-mail')),
-          const SizedBox(height: 12),
-          TextField(controller: password, obscureText: true,
-            decoration: const InputDecoration(labelText: 'Senha')),
-          if (message != null) Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(message!),
+        ),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: signup ? 150 : 245,
+                      child: Image.asset(
+                        'assets/branding/nativa6_anonymous.jpg',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(Icons.visibility_off_outlined, size: 100, color: Color(0xFFB64CFF)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Nativa6', textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, letterSpacing: -1.8)),
+                    const SizedBox(height: 9),
+                    const Text('CONECTE-SE  •  FAÇA AMIGOS  •  COMPARTILHE', textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFFD9B6FF), fontSize: 11, letterSpacing: 1.15, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 28),
+                    if (signup) ...[
+                      TextField(controller: displayName, textCapitalization: TextCapitalization.words, decoration: _loginDecoration('Nome de exibição', Icons.person_outline)),
+                      const SizedBox(height: 12),
+                      TextField(controller: username, decoration: _loginDecoration('Nome de usuário', Icons.alternate_email)),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : () async {
+                          final now = DateTime.now();
+                          final picked = await showDatePicker(context: context, initialDate: DateTime(now.year - 18, now.month, now.day), firstDate: DateTime(1900), lastDate: now);
+                          if (picked != null && mounted) setState(() => birthDate = picked);
+                        },
+                        icon: const Icon(Icons.calendar_month),
+                        label: Text(birthDate == null ? 'Data de nascimento' : '${birthDate!.day}/${birthDate!.month}/${birthDate!.year}'),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: gender.isEmpty ? null : gender,
+                        decoration: _loginDecoration('Sexo', Icons.people_outline),
+                        items: const [
+                          DropdownMenuItem(value: 'Feminino', child: Text('Feminino')),
+                          DropdownMenuItem(value: 'Masculino', child: Text('Masculino')),
+                          DropdownMenuItem(value: 'Outro', child: Text('Outro')),
+                          DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar')),
+                        ],
+                        onChanged: busy ? null : (v) => setState(() => gender = v ?? ''),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(controller: country, decoration: _loginDecoration('País', Icons.public)),
+                      const SizedBox(height: 12),
+                      TextField(controller: city, decoration: _loginDecoration('Cidade', Icons.location_city)),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.username, AutofillHints.email],
+                      decoration: _loginDecoration('E-mail', Icons.mail_outline)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: password,
+                      obscureText: !passwordVisible,
+                      autofillHints: [signup ? AutofillHints.newPassword : AutofillHints.password],
+                      decoration: _loginDecoration('Senha', Icons.lock_outline,
+                        suffix: IconButton(
+                          tooltip: passwordVisible ? 'Ocultar senha' : 'Mostrar senha',
+                          onPressed: () => setState(() => passwordVisible = !passwordVisible),
+                          icon: Icon(passwordVisible ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        )),
+                    ),
+                    if (message != null) ...[
+                      const SizedBox(height: 12),
+                      Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFE7C8FF))),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 58,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(30),
+                          gradient: const LinearGradient(colors: [Color(0xFFB20BFA), Color(0xFF6500C9), Color(0xFF8B13E8)]),
+                          boxShadow: [BoxShadow(color: Color(0xFF9B18F2).withOpacity(.28), blurRadius: 20, offset: Offset(0, 7))],
+                        ),
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: Colors.transparent, shadowColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
+                          onPressed: busy ? null : submit,
+                          child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                const Icon(Icons.login, size: 25), const SizedBox(width: 12),
+                                Text(signup ? 'Criar conta' : 'Entrar', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                              ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(children: [
+                      Expanded(child: Divider(color: Colors.white30)),
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: Text('ou', style: TextStyle(fontWeight: FontWeight.bold))),
+                      Expanded(child: Divider(color: Colors.white30)),
+                    ]),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56), side: const BorderSide(color: Color(0xFFB56AFF), width: 1.5), shape: const StadiumBorder(), foregroundColor: Colors.white),
+                      onPressed: busy ? null : () => setState(() { signup = !signup; message = null; }),
+                      icon: Icon(signup ? Icons.login : Icons.person_add_alt_1, size: 23),
+                      label: Text(signup ? 'Já tenho conta' : 'Criar Conta', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    ),
+                    if (!signup)
+                      TextButton(onPressed: busy ? null : resetPassword,
+                        child: const Text('Esqueceu sua senha?', style: TextStyle(color: Color(0xFFB52AFF), fontWeight: FontWeight.w700))),
+                    const SizedBox(height: 18),
+                    const Text('Nativa6  •  Conectando pessoas 💜', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFD9D0E5), fontSize: 13)),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 14),
-          FilledButton(onPressed: busy ? null : submit,
-            child: busy ? const CircularProgressIndicator() : Text(signup ? 'Cadastrar' : 'Entrar')),
-          TextButton(onPressed: busy ? null : () => setState(() { signup = !signup; message = null; }),
-            child: Text(signup ? 'Já tenho conta' : 'Criar uma conta')),
-        ]),
-      ),
-    ))),
+        ),
+      ],
+    ),
   );
 }
 
