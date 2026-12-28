@@ -30,7 +30,6 @@ class _ProfilePageState extends State<ProfilePage> {
   String gender = '';
   String? avatarUrl;
   DateTime? birthDate;
-  int balance = 0;
   int? publicId;
 
   @override
@@ -49,7 +48,6 @@ class _ProfilePageState extends State<ProfilePage> {
       final result = await Future.wait([
         db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
-        db.from('wallets').select('balance').eq('user_id', id).maybeSingle(),
       ]);
       final p = result[0];
       final d = result[1];
@@ -75,7 +73,6 @@ class _ProfilePageState extends State<ProfilePage> {
         showInterests = d['show_interests'] as bool? ?? true;
         showRelationship = d['show_relationship_status'] as bool? ?? false;
       }
-      balance = (w?['balance'] as num?)?.toInt() ?? 0;
     } catch (e) {
       if (mounted) notice('Erro ao carregar perfil: ' + e.toString());
     } finally {
@@ -229,8 +226,6 @@ class _ProfilePageState extends State<ProfilePage> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6AdminPage())),
         )),
-      Card(child: ListTile(leading: const Icon(Icons.account_balance_wallet), title: const Text('Saldo de teste'),
-        subtitle: Text(balance.toString() + ' moedas (somente leitura)'))),
     ]);
   }
 }
