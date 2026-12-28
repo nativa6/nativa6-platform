@@ -121,3 +121,98 @@ class _Nativa6EntryEffectState extends State<Nativa6EntryEffect>
     );
   }
 }
+
+class Nativa6RoomEntryAnnouncement extends StatefulWidget {
+  const Nativa6RoomEntryAnnouncement({
+    super.key,
+    required this.assetUrl,
+    required this.displayName,
+  });
+
+  final String assetUrl;
+  final String displayName;
+
+  @override
+  State<Nativa6RoomEntryAnnouncement> createState() =>
+      _Nativa6RoomEntryAnnouncementState();
+}
+
+class _Nativa6RoomEntryAnnouncementState
+    extends State<Nativa6RoomEntryAnnouncement>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    child: ScaleTransition(
+      scale: CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 310,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+          decoration: BoxDecoration(
+            color: const Color(0xF20B0614),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFB34CFF), width: 1.5),
+            boxShadow: [
+              BoxShadow(color: const Color(0xFF8A18FF).withOpacity(.45), blurRadius: 28),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('CHEGOU NA SALA', style: TextStyle(
+                color: Color(0xFFE6C7FF), fontWeight: FontWeight.w900,
+                letterSpacing: 2, fontSize: 11,
+              )),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 190,
+                width: double.infinity,
+                child: Image.network(
+                  widget.assetUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.auto_awesome, size: 74, color: Color(0xFFB34CFF),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFB20BFA), Color(0xFF5B0BB2)],
+                  ),
+                ),
+                child: Text(
+                  widget.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
