@@ -57,22 +57,24 @@ jobs:
           # Ativa o plugin oficial do Google Services no projeto Android gerado.
           settings = next(Path("apps/mobile/android").glob("settings.gradle*"))
           settings_text = settings.read_text()
-          if 'com.google.gms.google-services' not in settings_text:
-              settings_text = settings_text.replace(
-                  "plugins {",
-                  'plugins {\\n    id("com.google.gms.google-services") version "4.4.4" apply false',
-                  1,
-              )
+          settings_plugin = (
+              'id("com.google.gms.google-services") version "4.4.4" apply false'
+              if settings.suffix == ".kts"
+              else "id 'com.google.gms.google-services' version '4.4.4' apply false"
+          )
+          if "com.google.gms.google-services" not in settings_text:
+              settings_text = settings_text.replace("plugins {", "plugins {\\n    " + settings_plugin, 1)
               settings.write_text(settings_text)
 
           app_gradle = next(Path("apps/mobile/android/app").glob("build.gradle*"))
           app_text = app_gradle.read_text()
-          if 'id("com.google.gms.google-services")' not in app_text:
-              app_text = app_text.replace(
-                  "plugins {",
-                  'plugins {\\n    id("com.google.gms.google-services")',
-                  1,
-              )
+          app_plugin = (
+              'id("com.google.gms.google-services")'
+              if app_gradle.suffix == ".kts"
+              else "id 'com.google.gms.google-services'"
+          )
+          if "com.google.gms.google-services" not in app_text:
+              app_text = app_text.replace("plugins {", "plugins {\\n    " + app_plugin, 1)
               app_gradle.write_text(app_text)
           PY
       - name: Verify Android application ID
