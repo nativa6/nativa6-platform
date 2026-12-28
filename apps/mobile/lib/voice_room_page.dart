@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetic_frame.dart';
 import 'profile_page.dart';
 import 'room_games_panel.dart';
+import 'room_chat_panel.dart';
 
 const _violet = Color(0xFF9B6BFF);
 const _deep = Color(0xFF100A19);
@@ -292,6 +293,18 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e'))); }
   }
 
+  Future<void> showRoomChat() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _deep,
+      builder: (_) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .78,
+        child: Nativa6RoomChatPanel(roomId: widget.roomId),
+      ),
+    );
+  }
+
   Future<void> showRoomGames() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -417,6 +430,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           decoration: const BoxDecoration(color: Color(0xFF171020), border: Border(top: BorderSide(color: Color(0x332F2140)))),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             _control(Icons.people_outline, 'Seguidores', showFollowers),
+            _control(Icons.chat_bubble_outline, 'Chat', showRoomChat),
             _control(microphoneMuted ? Icons.mic_off : Icons.mic, microphoneMuted ? 'Ativar mic' : 'Silenciar', toggleMicrophone, primary: true),
             _control(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled, 'Áudio', toggleSpeaker),
             _control(Icons.more_horiz, 'Mais', openMoreMenu),

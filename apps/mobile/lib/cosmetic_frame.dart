@@ -47,6 +47,8 @@ class Nativa6CosmeticFrame extends StatelessWidget {
             child: Image.network(
               url,
               fit: BoxFit.contain,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.high,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
@@ -112,6 +114,8 @@ class _Nativa6EntryEffectState extends State<Nativa6EntryEffect>
                 width: widget.size,
                 height: widget.size,
                 fit: BoxFit.contain,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.high,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
@@ -182,6 +186,8 @@ class _Nativa6RoomEntryAnnouncementState
                 width: double.infinity,
                 child: Image.network(
                   widget.assetUrl,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.high,
                   fit: BoxFit.contain,
                   errorBuilder: (_, _, _) => const Icon(
                     Icons.auto_awesome, size: 74, color: Color(0xFFB34CFF),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_frame.dart';
+import 'cosmetic_frame.dart';
 
 const _violet = Color(0xFF9B6BFF);
 
@@ -103,14 +104,27 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                   if (item['asset_url'] != null &&
                       item['asset_url'].toString().trim().isNotEmpty) ...[
                     Center(
-                      child: Image.network(
-                        item['asset_url'].toString(),
-                        height: 180,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.broken_image_outlined, size: 64, color: _violet,
-                        ),
-                      ),
+                      child: item['slot'] == 'frame'
+                        ? Nativa6CosmeticFrame(
+                            size: 176,
+                            assetUrl: item['asset_url'].toString(),
+                            animationKey: item['animation_key']?.toString(),
+                            child: const CircleAvatar(
+                              radius: 43,
+                              backgroundColor: Color(0xFF21172E),
+                              child: Icon(Icons.person, size: 42, color: Colors.white70),
+                            ),
+                          )
+                        : Image.network(
+                            item['asset_url'].toString(),
+                            height: 180,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.high,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.broken_image_outlined, size: 64, color: _violet,
+                            ),
+                          ),
                     ),
                   ] else if (item['animation_key'] == 'admin_3d_frame_loop') ...[
                     Center(child: Nativa6AdminFrame(
@@ -328,7 +342,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
 
   Future<void> replaceCosmeticAsset(Map<String, dynamic> item) async {
     try {
-      final file = await picker.pickImage(source: ImageSource.gallery);
+      final file = await picker.pickMedia();
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
