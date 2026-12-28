@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
+import 'direct_chat_page.dart';
+import 'social_services.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -233,45 +235,435 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-class PublicProfilePage extends StatelessWidget {
+class PublicProfilePage extends StatefulWidget {
   const PublicProfilePage({super.key, required this.userId});
   final String userId;
 
   @override
+  State<PublicProfilePage> createState() => _PublicProfilePageState();
+}
+
+class _PublicProfilePageState extends State<PublicProfilePage> {
+  final db = Supabase.instance.client;
+  final social = Nativa6SocialService();
+  late Future<dynamic> profileFuture;
+  late Future<List<Map<String, dynamic>>> postsFuture;
+  late Future<List<Map<String, dynamic>>> photosFuture;
+  bool following = false;
+  bool friends = false;
+  bool actionBusy = false;
+  int followersCount = 0;
+  int followingCount = 0;
+
+  bool get isSelf => db.auth.currentUser?.id == widget.userId;
+
+  @override
+  void initState() {
+    super.initState();
+    profileFuture = db.rpc('get_public_profile', params: {'p_user_id': widget.userId});
+    postsFuture = db.from('posts')
+        .select('id,content,media_url,created_at,post_likes(count)')
+        .eq('author_id', widget.userId)
+        .order('created_at', ascending: false)
+        .limit(30)
+        .then((rows) => List<Map<String, dynamic>>.from(rows));
+    photosFuture = db.from('profile_photos')
+        .select('id,photo_url,caption')
+        .eq('user_id', widget.userId)
+        .order('sort_order')
+        .order('created_at', ascending: false)
+        .limit(20)
+        .then((rows) => List<Map<String, dynamic>>.from(rows));
+    loadSocialState();
+  }
+
+  Future<void> loadSocialState() async {
+    final myId = db.auth.currentUser?.id;
+    if (myId == null || isSelf) return;
+    try {
+      final result = await Future.wait([
+        db.from('follows').select('follower_id').eq('following_id', widget.userId),
+        db.from('follows').select('following_id').eq('follower_id', widget.userId),
+        db.from('follows').select('follower_id')
+            .eq('follower_id', myId).eq('following_id', widget.userId).maybeSingle(),
+        db.from('friendships').select('friend_id')
+            .eq('user_id', myId).eq('friend_id', widget.userId).maybeSingle(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        followersCount = (result[0] as List).length;
+        followingCount = (result[1] as List).length;
+        following = result[2] != null;
+        friends = result[3] != null;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> toggleFollow() async {
+    final myId = db.auth.currentUser?.id;
+    if (myId == null || actionBusy) return;
+    setState(() => actionBusy = true);
+    try {
+      if (following) {
+        await db.from('follows').delete()
+            .eq('follower_id', myId).eq('following_id', widget.userId);
+        if (mounted) setState(() {
+          following = false;
+          followersCount = (followersCount - 1).clamp(0, 1 << 30);
+        });
+      } else {
+        await db.from('follows').insert({
+          'follower_id': myId,
+          'following_id': widget.userId,
+        });
+        if (mounted) setState(() {
+          following = true;
+          followersCount++;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível atualizar o seguimento: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> addFriend() async {
+    if (actionBusy || friends) return;
+    setState(() => actionBusy = true);
+    try {
+      await social.sendFriendRequest(widget.userId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Solicitação de amizade enviada.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar a solicitação: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> openMessage() async {
+    if (actionBusy) return;
+    setState(() => actionBusy = true);
+    try {
+      final conversationId = await social.openConversation(widget.userId);
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => DirectChatPage(
+          conversationId: conversationId,
+          title: 'Conversa privada',
+          service: social,
+        ),
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível abrir a DM: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil público')),
+    appBar: AppBar(title: const Text('Perfil')),
     body: FutureBuilder<dynamic>(
-      future: Supabase.instance.client.rpc('get_public_profile', params: {'p_user_id': userId}),
+      future: profileFuture,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError || !snapshot.hasData) return Center(child: Text('Não foi possível abrir o perfil: ' + (snapshot.error?.toString() ?? 'indisponível')));
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Center(child: Text('Não foi possível abrir o perfil: ${snapshot.error ?? 'indisponível'}'));
+        }
         final rows = snapshot.data;
-        if (rows is! List || rows.isEmpty) return const Center(child: Text('Perfil indisponível.'));
+        if (rows is! List || rows.isEmpty) {
+          return const Center(child: Text('Perfil indisponível ou privado.'));
+        }
         final p = Map<String, dynamic>.from(rows.first as Map);
         final avatar = p['avatar_url']?.toString();
         final interests = p['interests'] is List ? (p['interests'] as List).join(' • ') : '';
         final languages = p['languages'] is List ? (p['languages'] as List).join(', ') : '';
-        return ListView(padding: const EdgeInsets.all(20), children: [
-          Center(child: CircleAvatar(radius: 58, backgroundImage: avatar == null ? null : NetworkImage(avatar),
-            child: avatar == null ? const Icon(Icons.person, size: 56) : null)),
-          const SizedBox(height: 14),
-          Center(child: Text(p['display_name']?.toString() ?? 'Usuário Nativa6', style: Theme.of(context).textTheme.headlineSmall)),
-          Center(child: Text('@' + (p['username'] ?? '').toString())),
-          FutureBuilder<dynamic>(future: Supabase.instance.client.from('profiles').select('public_id').eq('id', userId).maybeSingle(), builder: (context, idSnapshot) {
-            final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
-            return id == null ? const SizedBox.shrink() : Center(child: SelectableText('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.bold)));
-          }),
-          if (p['age'] != null) Center(child: Text(p['age'].toString() + ' anos')),
-          if ((p['bio'] ?? '').toString().isNotEmpty) Card(child: ListTile(title: const Text('Sobre mim'), subtitle: Text(p['bio'].toString()))),
-          if ((p['gender'] ?? '').toString().isNotEmpty) Card(child: ListTile(title: const Text('Sexo'), subtitle: Text(p['gender'].toString()))),
-          if ((p['city'] ?? '').toString().isNotEmpty || (p['country'] ?? '').toString().isNotEmpty)
-            Card(child: ListTile(title: const Text('Localização'), subtitle: Text([p['city'], p['country']].where((v) => v != null && v.toString().isNotEmpty).join(', ')))),
-          if (interests.isNotEmpty) Card(child: ListTile(title: const Text('Interesses'), subtitle: Text(interests))),
-          if (languages.isNotEmpty) Card(child: ListTile(title: const Text('Idiomas'), subtitle: Text(languages))),
-          if ((p['relationship_status'] ?? '').toString().isNotEmpty) Card(child: ListTile(title: const Text('Estado civil'), subtitle: Text(p['relationship_status'].toString()))),
-          const Text('Publicações, fotos adicionais e ações sociais serão conectadas nas próximas etapas.'),
-        ]);
+        final registered = DateTime.tryParse(p['created_at']?.toString() ?? '')?.toLocal();
+        final publicIdFuture = db.from('profiles').select('public_id,is_verified')
+            .eq('id', widget.userId).maybeSingle();
+
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 28),
+          children: [
+            Container(
+              height: 112,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF241638), Color(0xFF5A348B), Color(0xFF171020)],
+                ),
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(0, -48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 54,
+                      backgroundColor: const Color(0xFF21182D),
+                      backgroundImage: avatar == null ? null : NetworkImage(avatar),
+                      child: avatar == null ? const Icon(Icons.person, size: 52) : null,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            p['display_name']?.toString() ?? 'Usuário Nativa6',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                        ),
+                        if (p['is_verified'] == true)
+                          const Icon(Icons.verified, color: Color(0xFFB78BFF)),
+                      ],
+                    ),
+                    Text('@${p['username'] ?? ''}', style: Theme.of(context).textTheme.bodyMedium),
+                    const SizedBox(height: 8),
+                    FutureBuilder<dynamic>(
+                      future: publicIdFuture,
+                      builder: (context, idSnapshot) {
+                        final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
+                        return id == null
+                            ? const SizedBox.shrink()
+                            : Text('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.w600));
+                      },
+                    ),
+                    if (p['age'] != null) Text('${p['age']} anos'),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        _ProfileMetric(value: followersCount, label: 'Seguidores'),
+                        _ProfileMetric(value: followingCount, label: 'Seguindo'),
+                        Expanded(
+                          child: FutureBuilder<List<Map<String, dynamic>>>(
+                            future: postsFuture,
+                            builder: (context, s) => _ProfileMetric(
+                              value: s.data?.length ?? 0,
+                              label: 'Publicações',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!isSelf) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: actionBusy ? null : toggleFollow,
+                              icon: Icon(following ? Icons.person_remove : Icons.person_add_alt_1),
+                              label: Text(following ? 'Seguindo' : 'Seguir'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: actionBusy ? null : addFriend,
+                              icon: Icon(friends ? Icons.people : Icons.person_add),
+                              label: Text(friends ? 'Amigos' : 'Adicionar'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: actionBusy ? null : openMessage,
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          label: const Text('Enviar mensagem'),
+                        ),
+                      ),
+                    ],
+                    if ((p['bio'] ?? '').toString().isNotEmpty)
+                      _ProfileSection(title: 'Apresentação', child: Text(p['bio'].toString())),
+                    _ProfileSection(
+                      title: 'Sobre mim',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if ((p['country'] ?? '').toString().isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.flag_outlined, label: 'País', value: p['country'].toString()),
+                          if ((p['gender'] ?? '').toString().isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.person_outline, label: 'Sexo', value: p['gender'].toString()),
+                          if ((p['city'] ?? '').toString().isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.location_on_outlined, label: 'Cidade', value: p['city'].toString()),
+                          if (interests.isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.interests_outlined, label: 'Interesses', value: interests),
+                          if (languages.isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.language, label: 'Idiomas', value: languages),
+                          if ((p['relationship_status'] ?? '').toString().isNotEmpty)
+                            _ProfileInfoRow(icon: Icons.favorite_border, label: 'Estado civil', value: p['relationship_status'].toString()),
+                          if (registered != null)
+                            _ProfileInfoRow(
+                              icon: Icons.calendar_month_outlined,
+                              label: 'No Nativa6 desde',
+                              value: '${registered.day.toString().padLeft(2, '0')}/${registered.month.toString().padLeft(2, '0')}/${registered.year}',
+                            ),
+                        ],
+                      ),
+                    ),
+                    _ProfileSection(
+                      title: 'Fotos',
+                      child: FutureBuilder<List<Map<String, dynamic>>>(
+                        future: photosFuture,
+                        builder: (context, s) {
+                          if (s.hasError) return Text('Não foi possível carregar as fotos: ${s.error}');
+                          final photos = s.data ?? [];
+                          if (photos.isEmpty) return const Text('Nenhuma foto adicional.');
+                          return SizedBox(
+                            height: 118,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: photos.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: 8),
+                              itemBuilder: (context, index) => ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  photos[index]['photo_url'].toString(),
+                                  width: 112,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const SizedBox(
+                                    width: 112,
+                                    child: Icon(Icons.broken_image_outlined),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    _ProfileSection(
+                      title: 'Publicações',
+                      child: FutureBuilder<List<Map<String, dynamic>>>(
+                        future: postsFuture,
+                        builder: (context, s) {
+                          if (s.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+                          if (s.hasError) return Text('Não foi possível carregar publicações: ${s.error}');
+                          final posts = s.data ?? [];
+                          if (posts.isEmpty) return const Text('Ainda não há publicações.');
+                          return Column(
+                            children: posts.map((post) => Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if ((post['content'] ?? '').toString().isNotEmpty)
+                                      Text(post['content'].toString()),
+                                    if ((post['media_url'] ?? '').toString().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Image.network(
+                                            post['media_url'].toString(),
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) => const Text('Foto indisponível.'),
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 6),
+                                    Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas'),
+                                  ],
+                                ),
+                              ),
+                            )).toList(),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
       },
+    ),
+  );
+}
+
+class _ProfileMetric extends StatelessWidget {
+  const _ProfileMetric({required this.value, required this.label});
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        Text(value.toString(), style: Theme.of(context).textTheme.titleLarge),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    ),
+  );
+}
+
+class _ProfileSection extends StatelessWidget {
+  const _ProfileSection({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(top: 16),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    ),
+  );
+}
+
+class _ProfileInfoRow extends StatelessWidget {
+  const _ProfileInfoRow({required this.icon, required this.label, required this.value});
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFFB78BFF)),
+        const SizedBox(width: 10),
+        Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Expanded(child: Text(value)),
+      ],
     ),
   );
 }
