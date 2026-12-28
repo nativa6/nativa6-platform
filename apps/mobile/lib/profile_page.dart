@@ -51,7 +51,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ]);
       final p = result[0];
       final d = result[1];
-      final w = result[2];
       if (p != null) {
         displayName.text = p['display_name']?.toString() ?? '';
         username.text = p['username']?.toString() ?? '';
