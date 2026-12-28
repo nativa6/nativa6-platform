@@ -3,6 +3,7 @@
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
@@ -16,6 +17,7 @@ const violet = Color(0xFF9B6BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   await LiveKitClient.initialize();
   await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());
