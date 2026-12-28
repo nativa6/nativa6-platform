@@ -32,6 +32,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   int followerCount = 0;
   List<Map<String, dynamic>> followers = [];
   List<Map<String, dynamic>> ranking = [];
+  final Set<String> _knownMemberIds = {};
+  bool _initialMemberSnapshotLoaded = false;
+  Map<String, String>? _entryAnnouncement;
+  Timer? _entryAnnouncementTimer;
 
   String get myId => db.auth.currentUser!.id;
   bool get isOwner => roomData['owner_id'] == myId;
@@ -86,6 +90,40 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
       if (!mounted) return;
+      Map<String, String>? newAnnouncement;
+      final currentIds = <String>{};
+      for (final member in rows) {
+        final userId = member['user_id']?.toString() ?? '';
+        if (userId.isEmpty) continue;
+        currentIds.add(userId);
+        if (_initialMemberSnapshotLoaded && !_knownMemberIds.contains(userId)) {
+          final profile = Map<String, dynamic>.from(member['profiles'] as Map? ?? {});
+          final equipped = profile['user_equipped_cosmetics'];
+          if (equipped is List) {
+            for (final raw in equipped) {
+              if (raw is! Map || raw['is_active'] != true || raw['slot'] != 'entry_effect') continue;
+              final catalog = Map<String, dynamic>.from(raw['cosmetic_catalog'] as Map? ?? {});
+              final assetUrl = catalog['asset_url']?.toString() ?? '';
+              if (assetUrl.isNotEmpty) {
+                newAnnouncement = {
+                  'asset_url': assetUrl,
+                  'display_name': (profile['display_name'] ?? profile['username'] ?? 'Novo participante').toString(),
+                };
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (_initialMemberSnapshotLoaded && newAnnouncement != null) {
+        _entryAnnouncementTimer?.cancel();
+        setState(() => _entryAnnouncement = newAnnouncement);
+        _entryAnnouncementTimer = Timer(const Duration(milliseconds: 4200), () {
+          if (mounted) setState(() => _entryAnnouncement = null);
+        });
+      }
+      _knownMemberIds.addAll(currentIds);
+      _initialMemberSnapshotLoaded = true;
       setState(() {
         roomData = Map<String, dynamic>.from(room);
         members = List<Map<String, dynamic>>.from(rows);
@@ -296,7 +334,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
 
   @override
   void dispose() {
-    refreshTimer?.cancel(); listener?.dispose(); liveRoom?.removeListener(onRoomChanged);
+    refreshTimer?.cancel(); _entryAnnouncementTimer?.cancel(); listener?.dispose(); liveRoom?.removeListener(onRoomChanged);
     final active = liveRoom; if (active != null) unawaited(active.disconnect());
     if (!leaving) unawaited(leaveMembership());
     super.dispose();
@@ -319,7 +357,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           IconButton(tooltip: 'Mais opções', onPressed: openMoreMenu, icon: const Icon(Icons.more_vert)),
         ],
       ),
-      body: SafeArea(child: Column(children: [
+      body: SafeArea(child: Stack(children: [
+        Column(children: [
         if ((roomData['cover_url'] ?? '').toString().isNotEmpty)
           SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
         Container(
@@ -381,6 +420,20 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
             IconButton.filled(onPressed: leave, style: IconButton.styleFrom(backgroundColor: Colors.redAccent), icon: const Icon(Icons.call_end)),
           ]),
         ),
+        ]),
+        if (_entryAnnouncement != null)
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Nativa6RoomEntryAnnouncement(
+                key: ValueKey('${_entryAnnouncement!['display_name']}-${_entryAnnouncement!['asset_url']}'),
+                assetUrl: _entryAnnouncement!['asset_url']!,
+                displayName: _entryAnnouncement!['display_name']!,
+              ),
+            ),
+          ),
       ])),
     );
   }
