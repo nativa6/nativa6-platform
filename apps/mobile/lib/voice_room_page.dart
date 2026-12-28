@@ -129,7 +129,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     } finally { if (mounted) setState(() => busy = false); }
   }
 
-  Map<String, dynamic>? _memberAtSeat(int number) {\n    for (final member in members) { if (member['seat_number'] == number) return member; }\n    return null;\n  }\n\n  Future<void> selectSeat(int number) async {\n    final occupant = _memberAtSeat(number);
+  Map<String, dynamic>? _memberAtSeat(int number) {
+    for (final member in members) { if (member['seat_number'] == number) return member; }
+    return null;
+  }
+
+  Future<void> selectSeat(int number) async {
+    final occupant = _memberAtSeat(number);
     try {
       if (lockedSeats.contains(number)) {
         if (isOwner || isModerator) {
