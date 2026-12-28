@@ -25,7 +25,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final userId = db.auth.currentUser!.id;
     final rows = await db.from('user_cosmetics')
-        .select('quantity, cosmetic_catalog(id,name,slot,description,animation_key,metadata,is_active)')
+        .select('quantity, cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
         .eq('user_id', userId);
     final equipped = await db.from('user_equipped_cosmetics')
         .select('slot,cosmetic_id,is_active')
@@ -99,7 +99,19 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (item['animation_key'] == 'admin_3d_frame_loop') ...[
+                  if (item['asset_url'] != null &&
+                      item['asset_url'].toString().trim().isNotEmpty) ...[
+                    Center(
+                      child: Image.network(
+                        item['asset_url'].toString(),
+                        height: 180,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined, size: 64, color: _violet,
+                        ),
+                      ),
+                    ),
+                  ] else if (item['animation_key'] == 'admin_3d_frame_loop') ...[
                     Center(child: Nativa6AdminFrame(
                       size: 180,
                       child: Container(
