@@ -54,6 +54,22 @@ jobs:
                   source = source.replace("<application", "    " + declaration + chr(10) + "    <application", 1)
           manifest.write_text(source)
           PY
+      - name: Verify Android application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          expected = "com.nativa6.mobile"
+          gradle_files = list(Path("apps/mobile/android/app").glob("build.gradle*"))
+          if not gradle_files:
+              raise SystemExit("Arquivo Gradle do app Android não encontrado.")
+          gradle = "\\n".join(path.read_text() for path in gradle_files)
+          for key in ("applicationId", "namespace"):
+              values = re.findall(rf'{key}\\s*(?:=\\s*)?["\\']([^"\\']+)["\\']', gradle)
+              if expected not in values:
+                  raise SystemExit(f"{key} incorreto: esperado {expected}; encontrado {values}")
+          print(f"Identificador Android confirmado: {expected}")
+          PY
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
