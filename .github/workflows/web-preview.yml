@@ -10,18 +10,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: nativa6-web-preview
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build-web:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,20 +36,22 @@ jobs:
         working-directory: apps/mobile
         run: flutter pub get
 
+      - name: Analyze Dart
+        working-directory: apps/mobile
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        working-directory: apps/mobile
+        run: flutter test
+
       - name: Build Web
         working-directory: apps/mobile
         run: flutter build web --release --base-href "/nativa6-platform/"
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+      - name: Upload Web preview
+        uses: actions/upload-artifact@v4
         with:
-          enablement: true
-
-      - name: Upload Web artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
+          name: nativa6-web-preview
           path: apps/mobile/build/web
-
-      - name: Deploy Web preview
-        id: deployment
-        uses: actions/deploy-pages@v4
+          retention-days: 14
+          if-no-files-found: error
