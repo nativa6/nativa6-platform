@@ -234,9 +234,38 @@ class _FeedPageState extends State<FeedPage> {
   }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> deleteOwnPost(Map<String, dynamic> post) async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null || post['author_id'] != userId) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Apagar publicação?'),
+        content: const Text('Essa publicação será removida do feed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Apagar')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await db.from('posts').delete().eq('id', post['id']).eq('author_id', userId);
+      if (mounted) setState(() {});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Publicação apagada.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível apagar a publicação: $e')),
+      );
+    }
   }
 
   Future<void> commentOnPost(String postId) async {
@@ -338,6 +367,9 @@ class _FeedPageState extends State<FeedPage> {
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
+                  if (post['author_id'] == Supabase.instance.client.auth.currentUser?.id)
+                    IconButton(tooltip: 'Apagar minha publicação', icon: const Icon(Icons.delete_outline),
+                      onPressed: () => deleteOwnPost(post)),
                 ]),
                 onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));
