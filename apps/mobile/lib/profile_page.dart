@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
+import 'admin_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
 
@@ -173,8 +174,18 @@ class _ProfilePageState extends State<ProfilePage> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Center(child: Column(children: [
         Stack(alignment: Alignment.bottomRight, children: [
-          CircleAvatar(radius: 52, backgroundImage: avatarUrl == null ? null : NetworkImage(avatarUrl!),
-            child: avatarUrl == null ? const Icon(Icons.person, size: 50) : null),
+          if (isOfficialAdmin)
+            Nativa6AdminFrame(
+              size: 144,
+              child: CircleAvatar(
+                backgroundColor: const Color(0xFF171020),
+                backgroundImage: avatarUrl == null ? null : NetworkImage(avatarUrl!),
+                child: avatarUrl == null ? const Icon(Icons.person, size: 42, color: Colors.white) : null,
+              ),
+            )
+          else
+            CircleAvatar(radius: 52, backgroundImage: avatarUrl == null ? null : NetworkImage(avatarUrl!),
+              child: avatarUrl == null ? const Icon(Icons.person, size: 50) : null),
           IconButton.filled(onPressed: uploading ? null : photoOptions,
             icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.camera_alt)),
         ]),
