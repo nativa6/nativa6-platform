@@ -218,6 +218,20 @@ class Nativa6SocialService {
     });
   }
 
+  Future<void> purchaseGiftForSelf(
+    String giftId, {
+    int quantity = 1,
+  }) async {
+    if (quantity < 1 || quantity > 100) {
+      throw ArgumentError('Quantidade de presentes inválida.');
+    }
+    await _db.rpc('send_virtual_gift', params: {
+      'p_receiver_id': userId,
+      'p_gift_id': giftId,
+      'p_quantity': quantity,
+    });
+  }
+
   Future<Map<String, dynamic>> settings() async {
     return await _db
         .from('user_settings')
