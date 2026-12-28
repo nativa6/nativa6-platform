@@ -129,8 +129,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     } finally { if (mounted) setState(() => busy = false); }
   }
 
-  Future<void> selectSeat(int number) async {
-    final occupant = members.where((m) => m['seat_number'] == number).firstOrNull;
+  Map<String, dynamic>? _memberAtSeat(int number) {\n    for (final member in members) { if (member['seat_number'] == number) return member; }\n    return null;\n  }\n\n  Future<void> selectSeat(int number) async {\n    final occupant = _memberAtSeat(number);
     try {
       if (lockedSeats.contains(number)) {
         if (isOwner || isModerator) {
@@ -307,7 +306,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           itemCount: chairCount,
           itemBuilder: (context, index) {
             final number = index + 1;
-            final member = members.where((m) => m['seat_number'] == number).firstOrNull;
+            final member = _memberAtSeat(number);
             final locked = lockedSeats.contains(number);
             final profile = Map<String, dynamic>.from(member?['profiles'] as Map? ?? {});
             final mine = member?['user_id'] == myId;
