@@ -49,7 +49,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       }
 
       final activeRoom = Room(
-        roomOptions: const RoomOptions(adaptiveStream: true, dynacast: true),
+        roomOptions: RoomOptions(adaptiveStream: true, dynacast: true),
       );
       room = activeRoom;
       activeRoom.addListener(onRoomChanged);
