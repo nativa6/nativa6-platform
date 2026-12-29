@@ -209,9 +209,11 @@ class _NotificationsTabState extends State<NotificationsTab>{
      await widget.service.markAllNotificationsRead();
      if(mounted)setState(()=>future=widget.service.notifications());
    } catch(e) {
-     if(mounted)ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(content:Text('Não foi possível marcar os avisos: $e')),
-     );
+     if (mounted) {
+       ScaffoldMessenger.of(context).showSnackBar(
+         SnackBar(content: Text('Não foi possível marcar os avisos: $e')),
+       );
+     }
    }
  }
  @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(
@@ -252,7 +254,7 @@ class _NotificationsTabState extends State<NotificationsTab>{
                await widget.service.markNotificationRead(n['id'].toString());
                if(mounted)setState(()=>future=widget.service.notifications());
              } catch (e) {
-               if (!mounted) return;
+               if (!context.mounted) return;
                ScaffoldMessenger.of(context).showSnackBar(
                  SnackBar(content: Text('Não foi possível atualizar o aviso: $e')),
                );
