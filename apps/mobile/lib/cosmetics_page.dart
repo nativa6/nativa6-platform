@@ -491,6 +491,64 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     } finally { id.dispose(); }
   }
 
+  Future<void> showAuditLog() async {
+    try {
+      final rows = await db.from('admin_audit_log')
+        .select('action,details,created_at,target_user_id')
+        .order('created_at', ascending: false).limit(100);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(child: SizedBox(height: MediaQuery.sizeOf(sheetContext).height * .78,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            Text('Auditoria administrativa', style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            if (rows.isEmpty) const ListTile(title: Text('Nenhuma ação registrada.')),
+            ...List<Map<String, dynamic>>.from(rows).map((row) => ListTile(
+              leading: const Icon(Icons.history, color: _violet),
+              title: Text(row['action']?.toString() ?? 'Ação'),
+              subtitle: Text('${row['details'] ?? {}}\n${row['created_at'] ?? ''}', maxLines: 3, overflow: TextOverflow.ellipsis),
+            )),
+          ]))));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao abrir auditoria: $e')));
+    }
+  }
+
+  Future<void> showReports() async {
+    try {
+      final rows = await db.from('reports')
+        .select('id,reason,status,created_at,reported_user_id,profiles!reports_reported_user_id_fkey(public_id,display_name,username)')
+        .order('created_at', ascending: false).limit(100);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(child: SizedBox(height: MediaQuery.sizeOf(sheetContext).height * .78,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            Text('Denúncias recebidas', style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            if (rows.isEmpty) const ListTile(title: Text('Nenhuma denúncia registrada.')),
+            ...List<Map<String, dynamic>>.from(rows).map((row) {
+              final profile = row['profiles'] as Map<String, dynamic>? ?? {};
+              return ListTile(
+                leading: const Icon(Icons.flag_outlined, color: Colors.orangeAccent),
+                title: Text('${profile['display_name'] ?? profile['username'] ?? 'Usuário'} • ID ${profile['public_id'] ?? '—'}'),
+                subtitle: Text('${row['reason'] ?? 'Sem motivo'}\nStatus: ${row['status'] ?? '—'}'),
+                trailing: TextButton(onPressed: () async {
+                  try {
+                    await db.from('reports').update({'status':'reviewed'}).eq('id',row['id']);
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    await showReports();
+                  } catch (e) {
+                    if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text('Falha ao atualizar denúncia: $e')));
+                  }
+                }, child: const Text('Revisada')),
+              );
+            }),
+          ]))));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao carregar denúncias: $e')));
+    }
+  }
+
   Future<void> moderateAccount() async {
     final id = TextEditingController();
     final reason = TextEditingController();
@@ -569,7 +627,11 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
           subtitle: const Text('ID Nativa6: 1 • Única conta administrativa'),
         )),
         const SizedBox(height: 12),
-        FilledButton.tonalIcon(onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined), label: const Text('Moderação de contas e publicações')),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonalIcon(onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined), label: const Text('Moderação')),
+          OutlinedButton.icon(onPressed: showReports, icon: const Icon(Icons.flag_outlined), label: const Text('Denúncias')),
+          OutlinedButton.icon(onPressed: showAuditLog, icon: const Icon(Icons.history), label: const Text('Auditoria')),
+        ]),
         const SizedBox(height: 12),
         Text('Acessórios do aplicativo', style: Theme.of(context).textTheme.titleLarge),
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
