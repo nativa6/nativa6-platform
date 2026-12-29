@@ -38,7 +38,7 @@ class Nativa6App extends StatelessWidget {
     theme: ThemeData(
       brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(seedColor: violet, brightness: Brightness.dark),
-      scaffoldBackgroundColor: const Color(0xFF0D0914),
+      scaffoldBackgroundColor: const Color(0xFF08060E),
       appBarTheme: const AppBarTheme(
         backgroundColor: Color(0xFF100A19),
         foregroundColor: Colors.white,
@@ -47,8 +47,8 @@ class Nativa6App extends StatelessWidget {
         titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF171020),
-        indicatorColor: violet.withOpacity(.24),
+        backgroundColor: const Color(0xFF100B18),
+        indicatorColor: violet.withOpacity(.28),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
           color: states.contains(WidgetState.selected) ? const Color(0xFFD7B7FF) : Colors.white60,
           fontSize: 11,
@@ -330,8 +330,22 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
   int tab = 0;
-  final pages = const [FeedPage(), RoomsPage(), SocialHubPage(), ProfilePage()];
+  late final List<Widget> pages = [
+    const FeedPage(),
+    const RoomsPage(),
+    const SocialHubPage(initialTab: 2),
+    const ProfilePage(),
+  ];
+
+  int get pageIndex => switch (tab) {
+    0 => 0,
+    1 => 1,
+    3 => 2,
+    4 => 3,
+    _ => 0,
+  };
 
   @override
   void initState() {
@@ -397,21 +411,130 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openSocialSection(int initialTab, String title) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SocialHubPage(initialTab: initialTab),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCreateMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF171020),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Criar no Nativa6', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.add_photo_alternate_outlined)),
+                title: const Text('Nova publicação'),
+                subtitle: const Text('Compartilhe um momento no feed'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 0);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.graphic_eq)),
+                title: const Text('Criar sala de voz'),
+                subtitle: const Text('Abra sua própria sala'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 1);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.chat_bubble_outline)),
+                title: const Text('Nova conversa'),
+                subtitle: const Text('Encontre alguém para conversar'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 3);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String get _title => switch (tab) {
+    0 => 'Nativa6',
+    1 => 'Salas de voz',
+    3 => 'Conversas',
+    4 => 'Meu perfil',
+    _ => 'Nativa6',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('NATIVA6'), actions: [
-      IconButton(tooltip: 'Sair', onPressed: () => Supabase.instance.client.auth.signOut(),
-        icon: const Icon(Icons.logout)),
-    ]),
-    body: pages[tab],
+    appBar: AppBar(
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFC857), size: 20),
+          const SizedBox(width: 7),
+          Text(_title, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: .2)),
+        ],
+      ),
+      actions: [
+        if (tab == 0) ...[
+          IconButton(
+            tooltip: 'Descobrir pessoas',
+            onPressed: () => _openSocialSection(0, 'Descobrir'),
+            icon: const Icon(Icons.search_rounded),
+          ),
+          IconButton(
+            tooltip: 'Avisos',
+            onPressed: () => _openSocialSection(3, 'Avisos'),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+          IconButton(
+            tooltip: 'Carteira',
+            onPressed: () => _openSocialSection(4, 'Carteira'),
+            icon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFFFC857)),
+          ),
+        ],
+        if (tab == 4)
+          IconButton(
+            tooltip: 'Sair da conta',
+            onPressed: () => Supabase.instance.client.auth.signOut(),
+            icon: const Icon(Icons.logout_rounded),
+          ),
+      ],
+    ),
+    body: IndexedStack(index: pageIndex, children: pages),
     bottomNavigationBar: NavigationBar(
+      height: 72,
       selectedIndex: tab,
-      onDestinationSelected: (value) => setState(() => tab = value),
+      onDestinationSelected: (value) {
+        if (value == 2) {
+          _showCreateMenu();
+        } else {
+          setState(() => tab = value);
+        }
+      },
       destinations: const [
-        NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
-        NavigationDestination(icon: Icon(Icons.forum), label: 'Salas'),
-        NavigationDestination(icon: Icon(Icons.groups), label: 'Social'),
-        NavigationDestination(icon: Icon(Icons.person), label: 'Perfil'),
+        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Início'),
+        NavigationDestination(icon: Icon(Icons.graphic_eq_rounded), selectedIcon: Icon(Icons.graphic_eq_rounded), label: 'Salas'),
+        NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
+        NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
+        NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
       ],
     ),
   );

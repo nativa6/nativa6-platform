@@ -7,7 +7,8 @@ import 'direct_chat_page.dart';
 import 'profile_page.dart';
 
 class SocialHubPage extends StatefulWidget {
-  const SocialHubPage({super.key});
+  const SocialHubPage({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   State<SocialHubPage> createState() => _SocialHubPageState();
 }
@@ -15,7 +16,7 @@ class _SocialHubPageState extends State<SocialHubPage> with SingleTickerProvider
   late final TabController tabs;
   final service = Nativa6SocialService();
   @override
-  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this); }
+  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab < 0 ? 0 : widget.initialTab > 4 ? 4 : widget.initialTab); }
   @override
   void dispose() { tabs.dispose(); super.dispose(); }
   @override
