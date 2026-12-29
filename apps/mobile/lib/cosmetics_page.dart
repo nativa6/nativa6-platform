@@ -27,8 +27,9 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final userId = db.auth.currentUser!.id;
     final rows = await db.from('user_cosmetics')
-        .select('quantity, cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
-        .eq('user_id', userId);
+        .select('quantity,expires_at,cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
+        .eq('user_id', userId)
+        .or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}');
     final equipped = await db.from('user_equipped_cosmetics')
         .select('slot,cosmetic_id,is_active')
         .eq('user_id', userId);
@@ -39,6 +40,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
     return List<Map<String, dynamic>>.from(rows).map((row) {
       final item = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map);
       item['quantity'] = row['quantity'];
+      item['expires_at'] = row['expires_at'];
       item['equipped'] = active[item['slot']]?['cosmetic_id'] == item['id'] &&
           active[item['slot']]?['is_active'] == true;
       return item;
@@ -501,7 +503,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
               IconButton(tooltip: 'Atualizar imagem ou GIF', onPressed: () => replaceCosmeticAsset(item), icon: const Icon(Icons.image_outlined, color: _violet)),
             ]),
             title: Text(item['name'].toString()),
-            subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}'),
+            subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}${item['expires_at'] == null ? '' : ' • válido até ${item['expires_at']}'}'),
             value: item['is_active'] == true,
             onChanged: (value) => setCosmeticActive(item, value),
           ),
