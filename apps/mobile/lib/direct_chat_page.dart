@@ -17,6 +17,7 @@ class _DirectChatPageState extends State<DirectChatPage> {
   final controller = TextEditingController();
   final scroll = ScrollController();
   bool busy = false;
+  bool didInitialScroll = false;
   late Future<List<Map<String, dynamic>>> future;
   RealtimeChannel? channel;
 
@@ -114,6 +115,10 @@ class _DirectChatPageState extends State<DirectChatPage> {
             if (snapshot.hasError) return Center(child: Text('Erro ao carregar conversa: ${snapshot.error}'));
             final rows = snapshot.data ?? [];
             if (rows.isEmpty) return const Center(child: Text('Envie a primeira mensagem.'));
+            if (!didInitialScroll) {
+              didInitialScroll = true;
+              _scrollToLatest();
+            }
             return ListView.builder(
               controller: scroll,
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 18),
