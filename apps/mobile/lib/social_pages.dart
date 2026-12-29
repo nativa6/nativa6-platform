@@ -6,31 +6,18 @@ import 'social_services.dart';
 import 'direct_chat_page.dart';
 import 'profile_page.dart';
 
-class SocialHubPage extends StatefulWidget {
+class SocialHubPage extends StatelessWidget {
   const SocialHubPage({super.key, this.initialTab = 0});
   final int initialTab;
+
   @override
-  State<SocialHubPage> createState() => _SocialHubPageState();
-}
-class _SocialHubPageState extends State<SocialHubPage> with SingleTickerProviderStateMixin {
-  late final TabController tabs;
-  final service = Nativa6SocialService();
-  @override
-  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab < 0 ? 0 : widget.initialTab > 4 ? 4 : widget.initialTab); }
-  @override
-  void dispose() { tabs.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    Material(color: Theme.of(context).colorScheme.surface, child: TabBar(controller: tabs, isScrollable: true,
-      tabs: const [Tab(text:'Descobrir'),Tab(text:'Amigos'),Tab(text:'Conversas'),Tab(text:'Avisos'),Tab(text:'Carteira')])),
-    Expanded(child: TabBarView(controller: tabs, children: [
-      DiscoverTab(service: service),
-      FriendsTab(service: service),
-      ConversationsTab(service: service),
-      NotificationsTab(service: service),
-      WalletTab(service: service),
-    ])),
-  ]);
+  Widget build(BuildContext context) {
+    final service = Nativa6SocialService();
+    // Cada destino da navegação principal é uma tela única, sem abas internas.
+    return initialTab == 2
+        ? ConversationsTab(service: service)
+        : DiscoverTab(service: service);
+  }
 }
 
 class DiscoverTab extends StatefulWidget {
