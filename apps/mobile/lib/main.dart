@@ -18,13 +18,8 @@ const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
 const violet = Color(0xFF9B6BFF);
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    await Firebase.initializeApp();
-  }
-  await LiveKitClient.initialize();
-  await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());
 }
 
@@ -64,8 +59,101 @@ class Nativa6App extends StatelessWidget {
       ),
       useMaterial3: true,
     ),
-    home: const AuthGate(),
+    home: const AppStartupGate(),
   );
+}
+
+class AppStartupGate extends StatefulWidget {
+  const AppStartupGate({super.key});
+
+  @override
+  State<AppStartupGate> createState() => _AppStartupGateState();
+}
+
+class _AppStartupGateState extends State<AppStartupGate> {
+  Object? startupError;
+  bool ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await Firebase.initializeApp();
+      }
+      await LiveKitClient.initialize();
+      await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
+      if (mounted) setState(() => ready = true);
+    } catch (error) {
+      if (mounted) setState(() => startupError = error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ready) return const AuthGate();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF08050D),
+      body: SizedBox.expand(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              'assets/branding/nativa6_anonymous.jpg',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const ColoredBox(
+                color: Color(0xFF08050D),
+                child: Center(child: Icon(Icons.visibility_off_outlined, size: 96, color: violet)),
+              ),
+            ),
+            if (startupError == null)
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 48,
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFD7B7FF)),
+                  ),
+                ),
+              )
+            else
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 36,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Não foi possível iniciar o Nativa6.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        startupError = null;
+                        ready = false;
+                        _initialize();
+                      }),
+                      child: const Text('Tentar novamente'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class AuthGate extends StatelessWidget {
