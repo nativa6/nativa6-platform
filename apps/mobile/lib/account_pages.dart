@@ -125,11 +125,12 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
           if (rows.isEmpty) const ListTile(title: Text('Você ainda não recebeu diamantes.')),
           ...rows.map((row) {
             final date = DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal();
-            final dateText = date == null ? '' : date.day.toString().padLeft(2, '0') + '/' + date.month.toString().padLeft(2, '0') + '/' + date.year.toString();
+            final dateText = _formatNativaDate(date);
+            final percent = row['earning_percent'] as num?;
             return ListTile(
               leading: const Icon(Icons.card_giftcard, color: Color(0xFFD7B7FF)),
-              title: Text(row['description']?.toString() ?? 'Diamantes recebidos'),
-              subtitle: Text('$dateText • ${row['status'] ?? '—'}'),
+              title: Text(row['gift_name'] == null ? (row['description']?.toString() ?? 'Diamantes recebidos') : 'Presente: ${row['gift_name']}'),
+              subtitle: Text('$dateText • ${row['status'] ?? '—'} • ${percent == null ? 'percentual indisponível' : percent.toStringAsFixed(1) + '%'}'),
               trailing: Text('+ ${row['amount'] ?? 0}'),
             );
           }),
