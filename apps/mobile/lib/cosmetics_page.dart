@@ -399,6 +399,88 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     }
   }
 
+  Future<void> grantCosmeticToAll(Map<String, dynamic> item) async {
+    try {
+      final result = await db.rpc('grant_cosmetic_to_all', params: {
+        'p_cosmetic_id': item['id'],
+      });
+      final count = result is num ? result.toInt() : 0;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(
+            count > 0
+                ? 'Acessório entregue a $count contas. Novos usuários também receberão esse item.'
+                : 'As contas já possuíam esse acessório. Novos usuários também receberão esse item.',
+          )),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível distribuir o acessório: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> deleteCosmetic(Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Excluir acessório de todos?'),
+        content: Text(
+          'O item "${item['name']}" será removido do catálogo, da bolsa e dos equipamentos de todos os usuários. Essa ação não pode ser desfeita.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Excluir de todos'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      final assetUrl = await db.rpc('delete_cosmetic_from_platform', params: {
+        'p_cosmetic_id': item['id'],
+      });
+
+      var assetRemoved = true;
+      final url = assetUrl?.toString() ?? '';
+      const marker = '/storage/v1/object/public/cosmetics/';
+      if (url.contains(marker)) {
+        final path = Uri.decodeComponent(url.split(marker).last);
+        try {
+          await db.storage.from('cosmetics').remove([path]);
+        } catch (_) {
+          assetRemoved = false;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() => cosmetics.removeWhere((entry) => entry['id'] == item['id']));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(assetRemoved
+              ? 'Acessório removido do servidor e das bolsas de todos os usuários.'
+              : 'Acessório removido do catálogo e das bolsas. O arquivo de imagem permaneceu no armazenamento e precisa de limpeza.'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível excluir o acessório: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
@@ -414,16 +496,47 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         Text('Acessórios do aplicativo', style: Theme.of(context).textTheme.titleLarge),
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
         for (final item in cosmetics)
-          SwitchListTile(
-            secondary: IconButton(
-              tooltip: 'Atualizar imagem ou GIF',
-              onPressed: () => replaceCosmeticAsset(item),
-              icon: const Icon(Icons.image_outlined, color: _violet),
+          Card(
+            margin: const EdgeInsets.only(top: 8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    secondary: IconButton(
+                      tooltip: 'Atualizar imagem ou GIF',
+                      onPressed: () => replaceCosmeticAsset(item),
+                      icon: const Icon(Icons.image_outlined, color: _violet),
+                    ),
+                    title: Text(item['name'].toString()),
+                    subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}'),
+                    value: item['is_active'] == true,
+                    onChanged: (value) => setCosmeticActive(item, value),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10, bottom: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: item['is_active'] == true
+                              ? () => grantCosmeticToAll(item)
+                              : null,
+                          icon: const Icon(Icons.card_giftcard, size: 18),
+                          label: const Text('Entregar a todos'),
+                        ),
+                        IconButton(
+                          tooltip: 'Excluir de todos os usuários',
+                          onPressed: () => deleteCosmetic(item),
+                          color: Colors.redAccent,
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            title: Text(item['name'].toString()),
-            subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}'),
-            value: item['is_active'] == true,
-            onChanged: (value) => setCosmeticActive(item, value),
           ),
       ]),
   );
