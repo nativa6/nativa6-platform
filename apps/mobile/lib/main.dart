@@ -866,9 +866,9 @@ class _RoomsPageState extends State<RoomsPage> {
   Widget _adminCoverQueue() => FutureBuilder<List<Map<String, dynamic>>>(
     future: pendingCovers,
     builder: (context, snapshot) {
+      if (snapshot.hasError) return Padding(padding: const EdgeInsets.all(12), child: Text('Erro nas solicitações de capa: ${snapshot.error}'));
       final requests = snapshot.data ?? [];
       if (snapshot.connectionState == ConnectionState.waiting || requests.isEmpty) return const SizedBox.shrink();
-      if (snapshot.hasError) return Padding(padding: const EdgeInsets.all(12), child: Text('Erro nas solicitações de capa: ${snapshot.error}'));
       return Card(
         margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
         child: Padding(
@@ -965,7 +965,7 @@ class _RoomsPageState extends State<RoomsPage> {
             leading: room['cover_url'] == null
               ? const CircleAvatar(child: Icon(Icons.forum_rounded))
               : ClipRRect(borderRadius: BorderRadius.circular(10),
-                  child: Image.network(room['cover_url'].toString(), width: 92, height: 72, fit: BoxFit.cover,
+                  child: Image.network(room['cover_url'].toString(), width: 92, height: 72, fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => const SizedBox(width: 92, height: 72, child: Icon(Icons.broken_image_outlined)))),
             title: Text(room['name'].toString()),
             subtitle: Text([
