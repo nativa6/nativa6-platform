@@ -34,7 +34,7 @@ Não crie novas pastas de primeiro nível sem necessidade arquitetural clara e a
 ## 2. Nomes
 - Dart: `snake_case.dart`; classes em `UpperCamelCase`; métodos/variáveis em `lowerCamelCase`.
 - Testes: `<feature>_test.dart`; manter testes próximos da área testada sob `apps/mobile/test/`.
-- SQL: `YYYYMMDDHHMMSS_descricao_curta.sql`, minúsculo e com underscores.
+- SQL: `YYYYMMDDHHMMSS_descricao_curta.sql (padrão atual); migrations históricas YYYYMMDDHHMM_descricao.sql são aceitas e não devem ser renomeadas após aplicação.`, minúsculo e com underscores.
 - Edge Functions: uma pasta por função em `supabase/functions/<nome>/`.
 - Documentação: Markdown em português claro; nomes em `UPPER_SNAKE_CASE.md` apenas para documentos de referência estáveis, demais em `kebab-case.md`.
 - Scripts: nomes em `snake_case` ou `kebab-case`, com extensão explícita.
