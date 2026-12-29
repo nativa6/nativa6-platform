@@ -103,16 +103,6 @@ class _GiftShopPageState extends State<GiftShopPage> {
     return '🎁';
   }
 
-  IconData _giftIcon(String name) {
-    final value = name.toLowerCase();
-    if (value.contains('rosa')) return Icons.local_florist_rounded;
-    if (value.contains('cora')) return Icons.favorite_rounded;
-    if (value.contains('coroa')) return Icons.workspace_premium_rounded;
-    if (value.contains('estrela')) return Icons.star_rounded;
-    if (value.contains('diamante')) return Icons.diamond_rounded;
-    if (value.contains('troféu') || value.contains('trofeu')) return Icons.emoji_events_rounded;
-    return Icons.card_giftcard_rounded;
-  }
 
   Color _giftColor(String name) {
     final value = name.toLowerCase();
