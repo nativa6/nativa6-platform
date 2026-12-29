@@ -439,9 +439,11 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         ),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível carregar $title: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar $title: $e')),
+        );
+      }
     }
   }
 
@@ -484,9 +486,11 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         ),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível carregar visitantes: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar visitantes: $e')),
+        );
+      }
     }
   }
 

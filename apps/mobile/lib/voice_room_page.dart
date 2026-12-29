@@ -385,11 +385,17 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                                 'p_room_id': widget.roomId,
                                 'p_username': p['username'].toString(),
                               });
-                              if (sheetContext.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Convite enviado para ${p['display_name'] ?? p['username']}.')));
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Convite enviado para ${p['display_name'] ?? p['username']}.')),
+                                );
+                              }
                             } catch (e) {
-                              if (sheetContext.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Não foi possível convidar: $e')));
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Não foi possível convidar: $e')),
+                                );
+                              }
                             }
                           },
                         ),
@@ -401,9 +407,11 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         },
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível carregar amigos: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar amigos: $e')),
+        );
+      }
     }
   }
 
