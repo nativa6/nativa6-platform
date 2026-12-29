@@ -990,7 +990,7 @@ class _RoomsPageState extends State<RoomsPage> {
               ),
             );
           }
-          final room = rooms[index - (hasPersonalRoom ? 0 : 1)];
+          final room = rooms[index - (hasPublicRoom ? 0 : 1)];
           return Card(child: ListTile(
             leading: room['cover_url'] == null
               ? const CircleAvatar(child: Icon(Icons.forum_rounded))
