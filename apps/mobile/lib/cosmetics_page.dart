@@ -129,7 +129,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                 borderRadius: BorderRadius.circular(20),
                 color: const Color(0xFF171020),
                 border: Border.all(color: (item['equipped'] == true ? _violet : Colors.white)
-                    .withOpacity(item['equipped'] == true ? .55 : .08)),
+                    .withValues(alpha: item['equipped'] == true ? .55 : .08)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(11),
