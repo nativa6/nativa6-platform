@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 import 'profile_page.dart';
 import 'social_pages.dart';
@@ -489,6 +490,7 @@ class _FeedPageState extends State<FeedPage> {
   XFile? selectedPhoto;
   bool busy = false;
   bool isOfficialAdmin = false;
+  String selectedMediaType = 'image';
 
   @override
   void initState() {
@@ -513,11 +515,24 @@ class _FeedPageState extends State<FeedPage> {
   }
   Future<void> choosePostPhoto() async {
     final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
-    if (photo != null && mounted) setState(() => selectedPhoto = photo);
+    if (photo != null && mounted) setState(() { selectedPhoto = photo; selectedMediaType = 'image'; });
+  }
+
+  Future<void> chooseAdminMedia() async {
+    if (!isOfficialAdmin) return;
+    final media = await picker.pickMedia();
+    if (media == null || !mounted) return;
+    final ext = media.name.split('.').last.toLowerCase();
+    final type = ext == 'gif' ? 'gif' : (['mp4','mov','webm'].contains(ext) ? 'video' : 'image');
+    if (type == 'image') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Para fotos comuns, use o botão Foto. GIF ou vídeo são exclusivos do administrador.')));
+      return;
+    }
+    setState(() { selectedPhoto = media; selectedMediaType = type; });
   }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .select('id, author_id, content, media_url, media_type, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -594,14 +609,29 @@ class _FeedPageState extends State<FeedPage> {
         final bytes = await selectedPhoto!.readAsBytes();
         if (bytes.length > 10 * 1024 * 1024) throw Exception('A foto deve ter até 10 MB.');
         final ext = selectedPhoto!.name.split('.').last.toLowerCase();
-        if (!['jpg','jpeg','png','webp'].contains(ext)) throw Exception('Formato inválido. Use JPG, PNG ou WEBP.');
+        final allowed = selectedMediaType == 'image'
+            ? ['jpg','jpeg','png','webp']
+            : selectedMediaType == 'gif' ? ['gif'] : ['mp4','mov','webm'];
+        if (!allowed.contains(ext)) throw Exception('Formato de mídia inválido.');
+        if (selectedMediaType != 'image' && !isOfficialAdmin) {
+          throw Exception('Somente o administrador oficial pode publicar GIFs e vídeos.');
+        }
+        final maxBytes = selectedMediaType == 'video' ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+        if (bytes.length > maxBytes) throw Exception('Arquivo acima do limite permitido.');
         final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$ext';
-        await db.storage.from('post-media').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+        final mime = ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' :
+            ext == 'gif' ? 'image/gif' : ext == 'mp4' ? 'video/mp4' :
+            ext == 'mov' ? 'video/quicktime' : ext == 'webm' ? 'video/webm' : 'image/jpeg';
+        await db.storage.from('post-media').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
         mediaUrl = db.storage.from('post-media').getPublicUrl(path);
       }
-      await db.from('posts').insert({'author_id': userId, 'content': text, 'media_url': mediaUrl});
+      await db.from('posts').insert({
+        'author_id': userId, 'content': text, 'media_url': mediaUrl,
+        'media_type': selectedPhoto == null ? 'image' : selectedMediaType,
+      });
       controller.clear();
       selectedPhoto = null;
+      selectedMediaType = 'image';
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao publicar: $e')));
@@ -647,12 +677,15 @@ class _FeedPageState extends State<FeedPage> {
             )),
           ]),
           if (selectedPhoto != null)
-            ListTile(dense: true, leading: const Icon(Icons.image_outlined, color: Color(0xFFD7B7FF)),
+            ListTile(dense: true, leading: Icon(selectedMediaType == 'video' ? Icons.videocam_outlined : selectedMediaType == 'gif' ? Icons.gif_box_outlined : Icons.image_outlined, color: const Color(0xFFD7B7FF)),
               title: Text(selectedPhoto!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: IconButton(onPressed: () => setState(() => selectedPhoto = null), icon: const Icon(Icons.close))),
+              subtitle: Text(selectedMediaType == 'video' ? 'Vídeo do administrador' : selectedMediaType == 'gif' ? 'GIF do administrador' : 'Foto'),
+              trailing: IconButton(onPressed: () => setState(() { selectedPhoto = null; selectedMediaType = 'image'; }), icon: const Icon(Icons.close))),
           const SizedBox(height: 6),
           Row(children: [
             TextButton.icon(onPressed: busy ? null : choosePostPhoto, icon: const Icon(Icons.photo_library_outlined), label: const Text('Foto')),
+            if (isOfficialAdmin)
+              TextButton.icon(onPressed: busy ? null : chooseAdminMedia, icon: const Icon(Icons.movie_creation_outlined), label: const Text('GIF/Vídeo')),
             const Spacer(),
             FilledButton.icon(
               onPressed: busy ? null : publish,
@@ -691,7 +724,17 @@ class _FeedPageState extends State<FeedPage> {
                 title: Text((profile?['display_name'] ?? profile?['username'] ?? 'Pessoa').toString()),
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
-                  if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Text('Não foi possível carregar a foto.')))),
+                  if ((post['media_url'] ?? '').toString().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: (post['media_type'] ?? 'image') == 'video'
+                          ? _NativaPostVideo(url: post['media_url'].toString())
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(post['media_url'].toString(), fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Text('Não foi possível carregar a mídia.')),
+                            ),
+                    ),
                   Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
                 ]),
                 trailing: Wrap(children: [
@@ -735,15 +778,109 @@ class RoomsPage extends StatefulWidget {
 }
 
 class _RoomsPageState extends State<RoomsPage> {
+  bool isOfficialAdmin = false;
+  late Future<List<Map<String, dynamic>>> pendingCovers;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdminStatus();
+    pendingCovers = _loadPendingCovers();
+  }
+
+  Future<void> _loadAdminStatus() async {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) return;
+    try {
+      final profile = await db.from('profiles').select('public_id,role').eq('id', uid).maybeSingle();
+      if (mounted) setState(() => isOfficialAdmin = profile?['public_id'] == 1 && profile?['role'] == 'admin');
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> _loadPendingCovers() async {
+    final rows = await Supabase.instance.client.from('room_cover_requests')
+      .select('id,room_id,owner_id,cover_url,media_type,created_at,rooms!room_cover_requests_room_id_fkey(name),profiles!room_cover_requests_owner_id_fkey(username)')
+      .eq('status', 'pending').order('created_at');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> _reviewCover(String requestId, bool approve) async {
+    try {
+      await Supabase.instance.client.rpc('review_room_cover_request', params: {
+        'p_request_id': requestId, 'p_approve': approve,
+      });
+      if (!mounted) return;
+      setState(() { pendingCovers = _loadPendingCovers(); });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(approve ? 'Capa aprovada e publicada.' : 'Capa recusada.'),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível analisar a capa: $e')));
+    }
+  }
+
+  Future<void> _requestRoomCover(Map<String, dynamic> room) async {
+    try {
+      final media = await ImagePicker().pickMedia();
+      if (media == null) return;
+      final ext = media.name.split('.').last.toLowerCase();
+      if (!['jpg','jpeg','png','webp','gif'].contains(ext)) {
+        throw Exception('A capa precisa ser JPG, PNG, WEBP ou GIF.');
+      }
+      final bytes = await media.readAsBytes();
+      if (bytes.length > 8 * 1024 * 1024) throw Exception('A capa deve ter até 8 MB.');
+      final uid = Supabase.instance.client.auth.currentUser!.id;
+      final path = '$uid/${room['id']}/${DateTime.now().microsecondsSinceEpoch}.$ext';
+      final mime = ext == 'gif' ? 'image/gif' : ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg';
+      final db = Supabase.instance.client;
+      await db.storage.from('room-covers').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
+      final url = db.storage.from('room-covers').getPublicUrl(path);
+      await db.rpc('submit_room_cover_request', params: {
+        'p_room_id': room['id'], 'p_cover_url': url, 'p_media_type': ext == 'gif' ? 'gif' : 'image',
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Capa enviada. Ela ficará visível após a aprovação do administrador.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível enviar a capa: $e')));
+    }
+  }
+
+  Widget _adminCoverQueue() => FutureBuilder<List<Map<String, dynamic>>>(
+    future: pendingCovers,
+    builder: (context, snapshot) {
+      final requests = snapshot.data ?? [];
+      if (snapshot.connectionState == ConnectionState.waiting || requests.isEmpty) return const SizedBox.shrink();
+      if (snapshot.hasError) return Padding(padding: const EdgeInsets.all(12), child: Text('Erro nas solicitações de capa: ${snapshot.error}'));
+      return Card(
+        margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Capas aguardando sua aprovação (${requests.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ...requests.map((request) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(request['cover_url'].toString(), width: 66, height: 58, fit: BoxFit.cover)),
+              title: Text((request['rooms'] as Map?)?['name']?.toString() ?? 'Sala'),
+              subtitle: Text('Solicitada por @${(request['profiles'] as Map?)?['username'] ?? 'usuário'} • ${request['media_type']}'),
+              trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(tooltip: 'Aprovar capa', onPressed: () => _reviewCover(request['id'].toString(), true), icon: const Icon(Icons.check_circle_outline, color: Colors.greenAccent)),
+                IconButton(tooltip: 'Recusar capa', onPressed: () => _reviewCover(request['id'].toString(), false), icon: const Icon(Icons.cancel_outlined, color: Colors.redAccent)),
+              ]),
+            )),
+          ]),
+        ),
+      );
+    },
+  );
+
   Future<List<Map<String, dynamic>>> load() async {
     final db = Supabase.instance.client;
     final uid = db.auth.currentUser!.id;
-    final profile = await db.from('profiles').select('role').eq('id', uid).maybeSingle();
-    final isAdmin = profile?['role'] == 'admin';
-    final visibility = 'room_kind.neq.personal,is_live.eq.true,owner_id.eq.$uid${isAdmin ? ',room_kind.eq.personal' : ''}';
+    final visibility = 'room_kind.neq.personal,owner_id.eq.$uid';
     final rows = await db.from('rooms')
       .select('id, owner_id, name, description, cover_url, is_live, room_kind, is_locked, chair_count, profiles!rooms_owner_id_fkey(username)')
       .eq('is_archived', false)
+      .eq('is_live', true)
       .or(visibility)
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
@@ -767,6 +904,7 @@ class _RoomsPageState extends State<RoomsPage> {
 
   @override
   Widget build(BuildContext context) => Column(children: [
+    if (isOfficialAdmin) _adminCoverQueue(),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
       future: load(),
       builder: (context, snapshot) {
@@ -802,7 +940,11 @@ class _RoomsPageState extends State<RoomsPage> {
           }
           final room = rooms[index - (hasPersonalRoom ? 0 : 1)];
           return Card(child: ListTile(
-            leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
+            leading: room['cover_url'] == null
+              ? const CircleAvatar(child: Icon(Icons.forum_rounded))
+              : ClipRRect(borderRadius: BorderRadius.circular(10),
+                  child: Image.network(room['cover_url'].toString(), width: 92, height: 72, fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox(width: 92, height: 72, child: Icon(Icons.broken_image_outlined)))),
             title: Text(room['name'].toString()),
             subtitle: Text([
               room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala'),
@@ -811,6 +953,10 @@ class _RoomsPageState extends State<RoomsPage> {
             trailing: room['owner_id'] == Supabase.instance.client.auth.currentUser!.id
               ? PopupMenuButton<String>(
                   onSelected: (value) async {
+                    if (value == 'cover') {
+                      await _requestRoomCover(room);
+                      return;
+                    }
                     final setPassword = value == 'lock';
                     String enteredPassword = '';
                     final password = setPassword ? await showDialog<String>(context: context, builder: (c) => AlertDialog(
@@ -837,6 +983,7 @@ class _RoomsPageState extends State<RoomsPage> {
                     }
                   },
                   itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'cover', child: Text('Solicitar capa foto/GIF')),
                     PopupMenuItem(value: 'lock', child: Text(room['is_locked'] == true ? 'Trocar senha' : 'Trancar com senha')),
                     if (room['is_locked'] == true) const PopupMenuItem(value: 'unlock', child: Text('Destrancar sala')),
                   ],
@@ -882,6 +1029,55 @@ class _RoomsPageState extends State<RoomsPage> {
       },
     )),
   ]);
+}
+
+class _NativaPostVideo extends StatefulWidget {
+  const _NativaPostVideo({required this.url});
+  final String url;
+
+  @override
+  State<_NativaPostVideo> createState() => _NativaPostVideoState();
+}
+
+class _NativaPostVideoState extends State<_NativaPostVideo> {
+  late final VideoPlayerController controller;
+  late final Future<void> initialized;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    initialized = controller.initialize();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: initialized,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const SizedBox(height: 190, child: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError) return const Text('Não foi possível carregar o vídeo.');
+      return AspectRatio(
+        aspectRatio: controller.value.aspectRatio == 0 ? 16 / 9 : controller.value.aspectRatio,
+        child: Stack(alignment: Alignment.center, children: [
+          VideoPlayer(controller),
+          IconButton.filled(
+            onPressed: () => setState(() {
+              controller.value.isPlaying ? controller.pause() : controller.play();
+            }),
+            icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow, size: 34),
+          ),
+        ]),
+      );
+    },
+  );
 }
 
 class RoomChatPage extends StatefulWidget {
