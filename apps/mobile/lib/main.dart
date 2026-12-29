@@ -955,7 +955,10 @@ class _RoomsPageState extends State<RoomsPage> {
   }
 
   Future<void> createRoom() async {
-    if (name.text.trim().isEmpty) return;
+    if (name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe o nome da sala.')));
+      return;
+    }
     setState(() => busy = true);
     try {
       final db = Supabase.instance.client;
@@ -971,13 +974,17 @@ class _RoomsPageState extends State<RoomsPage> {
         coverUrl = db.storage.from('room-covers').getPublicUrl(path);
       }
       final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
+      final roomId = room['id'].toString();
       await db.rpc('join_voice_room', params: {
-        'p_room_id': room['id'],
+        'p_room_id': roomId,
         'p_password': null,
       });
       name.clear();
       selectedCover = null;
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoiceRoomPage(roomId: roomId, roomName: 'Sala')));
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao criar sala: $e')));
     } finally {
@@ -1003,7 +1010,7 @@ class _RoomsPageState extends State<RoomsPage> {
         onRefresh: () async { setState(() {}); },
         child: ListView.separated(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
-          itemCount: rooms.length + 1,
+          itemCount: rooms.isEmpty ? 2 : rooms.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             if (index == 0) {
