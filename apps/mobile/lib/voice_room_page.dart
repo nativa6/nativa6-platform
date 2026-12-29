@@ -76,10 +76,16 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
     if(members.isEmpty)return members;
 
     final userIds=members.map((m)=>m['user_id'].toString()).toList();
-    final equippedRows=await db.from('user_equipped_cosmetics')
-      .select('user_id,slot,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
-      .inFilter('user_id',userIds)
-      .eq('is_active',true);
+    List<Map<String,dynamic>> equippedRows=[];
+    try {
+      equippedRows=List<Map<String,dynamic>>.from(await db.from('user_equipped_cosmetics')
+        .select('user_id,slot,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
+        .inFilter('user_id',userIds)
+        .eq('is_active',true));
+    } catch (_) {
+      // Falha ao buscar cosméticos nunca deve impedir a entrada ou as cadeiras da sala.
+      return members;
+    }
     final byUser=<String,Map<String,dynamic>>{};
     for(final row in List<Map<String,dynamic>>.from(equippedRows)){
       final userId=row['user_id'].toString();

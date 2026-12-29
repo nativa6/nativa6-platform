@@ -27,13 +27,13 @@ with check (
       and uc.cosmetic_id = user_equipped_cosmetics.cosmetic_id
       and uc.quantity > 0
   )
-  and (
-    user_equipped_cosmetics.is_active = false
-    or exists (
-      select 1 from public.cosmetic_catalog c
-      where c.id = user_equipped_cosmetics.cosmetic_id
-        and c.slot = user_equipped_cosmetics.slot
-        and c.is_active = true
-    )
+  and exists (
+    select 1 from public.cosmetic_catalog c
+    where c.id = user_equipped_cosmetics.cosmetic_id
+      and c.slot = user_equipped_cosmetics.slot
+      and (
+        user_equipped_cosmetics.is_active = false
+        or c.is_active = true
+      )
   )
 );
