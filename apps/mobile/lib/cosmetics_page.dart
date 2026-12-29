@@ -399,9 +399,90 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     }
   }
 
+  Future<void> adjustUserWallet() async {
+    final id = TextEditingController();
+    final amount = TextEditingController();
+    final reason = TextEditingController();
+    String currency = 'coins';
+    String operation = 'credit';
+    bool saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Gerenciar saldo de usuário'),
+            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
+              DropdownButtonFormField<String>(initialValue: currency, decoration: const InputDecoration(labelText: 'Tipo de saldo'),
+                items: const [DropdownMenuItem(value: 'coins', child: Text('Moedas')), DropdownMenuItem(value: 'diamonds', child: Text('Diamantes'))],
+                onChanged: saving ? null : (v) => setDialogState(() => currency = v ?? 'coins')),
+              DropdownButtonFormField<String>(initialValue: operation, decoration: const InputDecoration(labelText: 'Operação'),
+                items: const [DropdownMenuItem(value: 'credit', child: Text('Adicionar saldo')), DropdownMenuItem(value: 'debit', child: Text('Remover saldo'))],
+                onChanged: saving ? null : (v) => setDialogState(() => operation = v ?? 'credit')),
+              TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantidade')),
+              TextField(controller: reason, maxLength: 160, decoration: const InputDecoration(labelText: 'Motivo da alteração')),
+            ])),
+            actions: [
+              TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+              FilledButton(onPressed: saving ? null : () async {
+                final publicId = int.tryParse(id.text.trim());
+                final value = int.tryParse(amount.text.trim());
+                if (publicId == null || publicId <= 0 || value == null || value <= 0 || reason.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Informe ID, quantidade e motivo válidos.')));
+                  return;
+                }
+                setDialogState(() => saving = true);
+                try {
+                  final wallet = await db.rpc('admin_get_wallet_by_public_id', params: {'p_target_public_id': publicId});
+                  await db.rpc('admin_adjust_wallet', params: {
+                    'p_target_public_id': publicId, 'p_amount': value,
+                    'p_operation': operation, 'p_currency': currency,
+                    'p_description': reason.text.trim(),
+                  });
+                  if (!dialogContext.mounted) return;
+                  Navigator.pop(dialogContext);
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('Saldo atualizado para ${wallet['display_name'] ?? wallet['username'] ?? 'ID $publicId'}.'),
+                  ));
+                } catch (e) {
+                  if (dialogContext.mounted) {
+                    setDialogState(() => saving = false);
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Falha ao alterar saldo: $e')));
+                  }
+                }
+              }, child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Confirmar')),
+            ],
+          ),
+        ),
+      );
+    } finally { id.dispose(); amount.dispose(); reason.dispose(); }
+  }
+
+  Future<void> grantCosmeticToUser(Map<String, dynamic> item) async {
+    final id = TextEditingController();
+    try {
+      final publicId = await showDialog<int>(context: context, builder: (dialogContext) => AlertDialog(
+        title: Text('Enviar ${item['name']}'),
+        content: TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(id.text.trim())), child: const Text('Enviar')),
+        ],
+      ));
+      if (publicId == null || publicId <= 0) return;
+      await db.rpc('grant_cosmetic_to_user', params: {
+        'p_cosmetic_id': item['id'], 'p_target_public_id': publicId,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Recurso enviado para a bolsa do usuário.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao enviar recurso: $e')));
+    } finally { id.dispose(); }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
+    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Gerenciar moedas e diamantes', onPressed: adjustUserWallet, icon: const Icon(Icons.account_balance_wallet_outlined)), IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? Center(child: Text(error!))
       : ListView(padding: const EdgeInsets.all(16), children: [
@@ -415,11 +496,10 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
         for (final item in cosmetics)
           SwitchListTile(
-            secondary: IconButton(
-              tooltip: 'Atualizar imagem ou GIF',
-              onPressed: () => replaceCosmeticAsset(item),
-              icon: const Icon(Icons.image_outlined, color: _violet),
-            ),
+            secondary: Wrap(spacing: 0, children: [
+              IconButton(tooltip: 'Enviar para um usuário pelo ID', onPressed: () => grantCosmeticToUser(item), icon: const Icon(Icons.person_add_alt_1, color: _violet)),
+              IconButton(tooltip: 'Atualizar imagem ou GIF', onPressed: () => replaceCosmeticAsset(item), icon: const Icon(Icons.image_outlined, color: _violet)),
+            ]),
             title: Text(item['name'].toString()),
             subtitle: Text('${item['slot']} • ${item['animation_key'] ?? 'sem animação configurada'}'),
             value: item['is_active'] == true,
