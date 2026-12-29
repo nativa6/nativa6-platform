@@ -22,6 +22,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
   late Future<List<Map<String, dynamic>>> future;
   RealtimeChannel? channel;
   bool sending = false;
+  bool didInitialScroll = false;
 
   @override
   void initState() {
