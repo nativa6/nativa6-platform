@@ -329,12 +329,91 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
+  Future<void> showRoomInvites() async {
+    if (!isOwner) return;
+    try {
+      final rows = await db.from('friendships')
+          .select('friend_id,profiles!friendships_friend_id_fkey(id,public_id,username,display_name,avatar_url)')
+          .eq('user_id', myId)
+          .order('created_at', ascending: false);
+      if (!mounted) return;
+      final friends = List<Map<String, dynamic>>.from(rows);
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) {
+          final searchController = TextEditingController();
+          return StatefulBuilder(builder: (context, setSheetState) {
+            final term = searchController.text.trim().toLowerCase();
+            final filtered = friends.where((row) {
+              final p = Map<String, dynamic>.from(row['profiles'] as Map? ?? {});
+              return term.isEmpty ||
+                  (p['display_name'] ?? '').toString().toLowerCase().contains(term) ||
+                  (p['username'] ?? '').toString().toLowerCase().contains(term) ||
+                  (p['public_id'] ?? '').toString().contains(term);
+            }).toList();
+            return SafeArea(child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * .7,
+              child: Column(children: [
+                const Padding(padding: EdgeInsets.all(16),
+                  child: Text('Convidar amigos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(controller: searchController,
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por nome ou ID Nativa6',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => setSheetState(() {}))),
+                const Divider(),
+                Expanded(child: filtered.isEmpty
+                  ? const Center(child: Text('Nenhum amigo encontrado.'))
+                  : ListView.builder(itemCount: filtered.length, itemBuilder: (_, index) {
+                      final p = Map<String, dynamic>.from(filtered[index]['profiles'] as Map? ?? {});
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage: p['avatar_url'] == null ? null : NetworkImage(p['avatar_url'].toString()),
+                          child: p['avatar_url'] == null ? const Icon(Icons.person) : null),
+                        title: Text((p['display_name'] ?? p['username'] ?? 'Pessoa').toString()),
+                        subtitle: Text('@${p['username'] ?? ''} • ID Nativa6: ${p['public_id'] ?? '—'}'),
+                        trailing: IconButton(
+                          tooltip: 'Convidar',
+                          icon: const Icon(Icons.person_add_alt_1),
+                          onPressed: () async {
+                            try {
+                              await db.rpc('invite_user_to_room', params: {
+                                'p_room_id': widget.roomId,
+                                'p_username': p['username'].toString(),
+                              });
+                              if (sheetContext.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Convite enviado para ${p['display_name'] ?? p['username']}.')));
+                            } catch (e) {
+                              if (sheetContext.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Não foi possível convidar: $e')));
+                            }
+                          },
+                        ),
+                      );
+                    })),
+              ]),
+            ));
+          });
+        },
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível carregar amigos: $e')),
+      );
+    }
+  }
+
   Future<void> openMoreMenu() async {
     await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
       ListTile(leading: const Icon(Icons.people_outline), title: const Text('Seguidores da sala'), subtitle: Text('$followerCount seguidores'), onTap: () { Navigator.pop(ctx); showFollowers(); }),
       ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
       ListTile(leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos da sala'), subtitle: const Text('Jogue enquanto conversa por voz'), onTap: () { Navigator.pop(ctx); showRoomGames(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
+      if (isOwner) ListTile(leading: const Icon(Icons.person_add_alt_1), title: const Text('Convidar amigos'), subtitle: const Text('Nome ou ID Nativa6'), onTap: () { Navigator.pop(ctx); showRoomInvites(); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),

@@ -330,6 +330,9 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         .then((rows) => List<Map<String, dynamic>>.from(rows));
     loadSocialState();
     loadPublicCosmetics();
+    if (!isSelf) {
+      social.registerProfileVisit(widget.userId).catchError((_) {});
+    }
   }
 
   Future<void> loadPublicCosmetics() async {
@@ -380,6 +383,111 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         friends = friendship != null;
       });
     } catch (_) {}
+  }
+
+  Future<void> _openProfilePeople(String title, bool showFollowers) async {
+    try {
+      final rows = showFollowers
+          ? await social.followersOf(widget.userId)
+          : await social.followingOf(widget.userId);
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('$title (${rows.length})',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: rows.isEmpty
+                    ? const Center(child: Text('Nenhuma pessoa por aqui.'))
+                    : ListView.builder(
+                        itemCount: rows.length,
+                        itemBuilder: (_, index) {
+                          final row = rows[index];
+                          final key = showFollowers ? 'profiles' : 'profiles';
+                          final person = Map<String, dynamic>.from(row[key] as Map? ?? {});
+                          final avatar = person['avatar_url']?.toString();
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: avatar == null || avatar.isEmpty ? null : NetworkImage(avatar),
+                              child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                            ),
+                            title: Text((person['display_name'] ?? person['username'] ?? 'Pessoa').toString()),
+                            subtitle: Text('ID Nativa6: ${person['public_id'] ?? '—'}'),
+                            onTap: () {
+                              final id = person['id']?.toString();
+                              if (id == null) return;
+                              Navigator.pop(sheetContext);
+                              Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => PublicProfilePage(userId: id),
+                              ));
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível carregar $title: $e')),
+      );
+    }
+  }
+
+  Future<void> _openVisitors() async {
+    try {
+      final rows = await social.profileVisitors();
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Column(children: [
+              Padding(padding: const EdgeInsets.all(16),
+                child: Text('Visitantes recentes (${rows.length})',
+                  style: Theme.of(sheetContext).textTheme.titleLarge)),
+              const Divider(height: 1),
+              Expanded(child: rows.isEmpty
+                ? const Center(child: Text('Ainda não há visitantes.'))
+                : ListView(children: rows.map((row) {
+                    final person = Map<String, dynamic>.from(row['profiles'] as Map? ?? {});
+                    return ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                      title: Text((person['display_name'] ?? person['username'] ?? 'Pessoa').toString()),
+                      subtitle: Text('ID Nativa6: ${person['public_id'] ?? '—'}'),
+                      onTap: () {
+                        final id = person['id']?.toString();
+                        if (id == null) return;
+                        Navigator.pop(sheetContext);
+                        Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => PublicProfilePage(userId: id),
+                        ));
+                      },
+                    );
+                  }).toList())),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível carregar visitantes: $e')),
+      );
+    }
   }
 
   Future<void> toggleFollow() async {
@@ -562,8 +670,14 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Expanded(child: _ProfileMetric(value: followersCount, label: 'Seguidores')),
-                        Expanded(child: _ProfileMetric(value: followingCount, label: 'Seguindo')),
+                        Expanded(child: InkWell(
+                          onTap: () => _openProfilePeople('Seguidores', true),
+                          child: _ProfileMetric(value: followersCount, label: 'Seguidores'),
+                        )),
+                        Expanded(child: InkWell(
+                          onTap: () => _openProfilePeople('Seguindo', false),
+                          child: _ProfileMetric(value: followingCount, label: 'Seguindo'),
+                        )),
                         Expanded(
                           child: FutureBuilder<List<Map<String, dynamic>>>(
                             future: postsFuture,
@@ -576,7 +690,16 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       ],
                     ),
                     if (isSelf) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _openVisitors,
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('Ver visitantes do perfil'),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Row(children: [
                         Expanded(
                           child: FilledButton.icon(

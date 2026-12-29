@@ -68,6 +68,42 @@ class Nativa6SocialService {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  Future<List<Map<String, dynamic>>> followersOf(String profileId) async {
+    final rows = await _db.from('follows')
+        .select('follower_id,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('following_id', profileId)
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> followingOf(String profileId) async {
+    final rows = await _db.from('follows')
+        .select('following_id,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('follower_id', profileId)
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> profileVisitors() async {
+    final rows = await _db.from('profile_visits')
+        .select('visitor_id,visited_at,profiles!profile_visits_visitor_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('profile_id', userId)
+        .neq('visitor_id', userId)
+        .order('visited_at', ascending: false)
+        .limit(100);
+    final seen = <String>{};
+    return List<Map<String, dynamic>>.from(rows)
+        .where((row) => seen.add(row['visitor_id'].toString())).toList();
+  }
+
+  Future<void> registerProfileVisit(String profileId) async {
+    if (profileId == userId) return;
+    await _db.from('profile_visits').insert({
+      'profile_id': profileId,
+      'visitor_id': userId,
+    });
+  }
+
   Future<String> openConversation(String otherUserId) async {
     final result = await _db.rpc(
       'open_direct_conversation',
