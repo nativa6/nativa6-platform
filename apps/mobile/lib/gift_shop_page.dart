@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -120,7 +122,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
                 gradient: const LinearGradient(colors: [Color(0xFF42205F), Color(0xFF171020)]),
-                border: Border.all(color: _giftViolet.withOpacity(.35)),
+                border: Border.all(color: _giftViolet.withValues(alpha: .35)),
               ),
               child: Row(children: [
                 const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFC857), size: 28),
@@ -181,7 +183,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(18),
                   color: const Color(0xFF171020),
-                  border: Border.all(color: color.withOpacity(.24)),
+                  border: Border.all(color: color.withValues(alpha: .24)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(10),
@@ -191,8 +193,8 @@ class _GiftShopPageState extends State<GiftShopPage> {
                         width: 66, height: 66,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: color.withOpacity(.12),
-                          boxShadow: [BoxShadow(color: color.withOpacity(.13), blurRadius: 18)],
+                          color: color.withValues(alpha: .12),
+                          boxShadow: [BoxShadow(color: color.withValues(alpha: .13), blurRadius: 18)],
                         ),
                         child: Icon(_giftIcon(name), color: color, size: 38),
                       ),
