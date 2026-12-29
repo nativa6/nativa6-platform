@@ -8,13 +8,13 @@ import 'cosmetic_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
 
-class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+class EditProfilePage extends StatefulWidget {
+  const EditProfilePage({super.key});
   @override
-  State<ProfilePage> createState() => _ProfilePageState();
+  State<EditProfilePage> createState() => _EditProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _EditProfilePageState extends State<EditProfilePage> {
   final db = Supabase.instance.client;
   final picker = ImagePicker();
   final displayName = TextEditingController();
@@ -267,6 +267,19 @@ class _ProfilePageState extends State<ProfilePage> {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6AdminPage())),
         )),
     ]);
+  }
+}
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) {
+      return const Scaffold(body: Center(child: Text('Entre novamente para visualizar seu perfil.')));
+    }
+    return PublicProfilePage(userId: userId);
   }
 }
 
@@ -560,27 +573,51 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                         ),
                       ],
                     ),
-                    if (!isSelf) ...[
+                    if (isSelf) ...[
                       const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: actionBusy ? null : toggleFollow,
-                              icon: Icon(following ? Icons.person_remove : Icons.person_add_alt_1),
-                              label: Text(following ? 'Seguindo' : 'Seguir'),
-                            ),
+                      Row(children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                appBar: AppBar(title: const Text('Editar perfil')),
+                                body: const EditProfilePage(),
+                              ),
+                            )),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Editar perfil'),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: actionBusy ? null : addFriend,
-                              icon: Icon(friends ? Icons.people : Icons.person_add),
-                              label: Text(friends ? 'Amigos' : 'Adicionar'),
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => const CosmeticsBagPage(),
+                            )),
+                            icon: const Icon(Icons.auto_awesome),
+                            label: const Text('Acessórios'),
                           ),
-                        ],
-                      ),
+                        ),
+                      ]),
+                    ] else ...[
+                      const SizedBox(height: 16),
+                      Row(children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: actionBusy ? null : toggleFollow,
+                            icon: Icon(following ? Icons.person_remove : Icons.person_add_alt_1),
+                            label: Text(following ? 'Seguindo' : 'Seguir'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: actionBusy ? null : addFriend,
+                            icon: Icon(friends ? Icons.people : Icons.person_add),
+                            label: Text(friends ? 'Amigos' : 'Adicionar'),
+                          ),
+                        ),
+                      ]),
                       const SizedBox(height: 8),
                       SizedBox(
                         width: double.infinity,
