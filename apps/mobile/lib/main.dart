@@ -992,7 +992,8 @@ class _RoomsPageState extends State<RoomsPage> {
         await db.storage.from('room-covers').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
         coverUrl = db.storage.from('room-covers').getPublicUrl(path);
       }
-      final room = await db.from('rooms').insert({'owner_id': userId, 'name': name.text.trim(), 'description': '', 'cover_url': coverUrl}).select('id').single();
+      final roomName = name.text.trim();
+      final room = await db.from('rooms').insert({'owner_id': userId, 'name': roomName, 'description': '', 'cover_url': coverUrl}).select('id').single();
       final roomId = room['id'].toString();
       await db.rpc('join_voice_room', params: {
         'p_room_id': roomId,
@@ -1002,7 +1003,7 @@ class _RoomsPageState extends State<RoomsPage> {
       selectedCover = null;
       if (mounted) {
         setState(() {});
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoiceRoomPage(roomId: roomId, roomName: 'Sala')));
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoiceRoomPage(roomId: roomId, roomName: roomName)));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao criar sala: $e')));
