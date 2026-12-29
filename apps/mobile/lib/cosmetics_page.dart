@@ -473,7 +473,8 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
           FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(id.text.trim())), child: const Text('Continuar')),
         ],
       ));
-      if (publicId == null || publicId <= 0) return;
+      if (publicId == null || publicId <= 0) { return; }
+      if (!mounted) return;
       final duration = await showDialog<String>(context: context, builder: (dialogContext) => SimpleDialog(
         title: const Text('Validade do recurso'),
         children: [
