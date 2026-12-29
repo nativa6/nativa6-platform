@@ -418,22 +418,17 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
+  // Cinco áreas fixas: Descoberta, Publicações, Salas, Mensagens e Perfil.
   int tab = 0;
   late final List<Widget> pages = [
+    const SocialHubPage(initialTab: 0),
     const FeedPage(),
     const RoomsPage(),
     const SocialHubPage(initialTab: 2),
     const ProfilePage(),
   ];
 
-  int get pageIndex => switch (tab) {
-    0 => 0,
-    1 => 1,
-    3 => 2,
-    4 => 3,
-    _ => 0,
-  };
+  int get pageIndex => tab;
 
   @override
   void initState() {
@@ -562,9 +557,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   String get _title => switch (tab) {
-    0 => 'Nativa6',
-    1 => 'Salas de voz',
-    3 => 'Conversas',
+    0 => 'Descoberta',
+    1 => 'Publicações',
+    2 => 'Salas de voz',
+    3 => 'Mensagens',
     4 => 'Meu perfil',
     _ => 'Nativa6',
   };
@@ -581,23 +577,7 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       actions: [
-        if (tab == 0) ...[
-          IconButton(
-            tooltip: 'Descobrir pessoas',
-            onPressed: () => _openSocialSection(0, 'Descobrir'),
-            icon: const Icon(Icons.search_rounded),
-          ),
-          IconButton(
-            tooltip: 'Avisos',
-            onPressed: () => _openSocialSection(3, 'Avisos'),
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-          IconButton(
-            tooltip: 'Carteira',
-            onPressed: () => _openSocialSection(4, 'Carteira'),
-            icon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFFFC857)),
-          ),
-        ],
+
         if (tab == 4)
           IconButton(
             tooltip: 'Sair da conta',
@@ -610,17 +590,11 @@ class _HomePageState extends State<HomePage> {
     bottomNavigationBar: NavigationBar(
       height: 72,
       selectedIndex: tab,
-      onDestinationSelected: (value) {
-        if (value == 2) {
-          _showCreateMenu();
-        } else {
-          setState(() => tab = value);
-        }
-      },
+      onDestinationSelected: (value) => setState(() => tab = value),
       destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Início'),
+        NavigationDestination(icon: Icon(Icons.search_rounded), selectedIcon: Icon(Icons.travel_explore_rounded), label: 'Descoberta'),
+        NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed_rounded), label: 'Publicações'),
         NavigationDestination(icon: Icon(Icons.graphic_eq_rounded), selectedIcon: Icon(Icons.graphic_eq_rounded), label: 'Salas'),
-        NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
         NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
         NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
       ],
