@@ -478,12 +478,22 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
       final duration = await showDialog<String>(context: context, builder: (dialogContext) => SimpleDialog(
         title: const Text('Validade do recurso'),
         children: [
-          for (final option in const {'Permanente':'permanent','1 dia':'1','7 dias':'7','30 dias':'30'}.entries)
+          for (final option in const {'Permanente':'permanent','1 dia':'1','7 dias':'7','30 dias':'30','Escolher data e hora':'custom'}.entries)
             SimpleDialogOption(onPressed: () => Navigator.pop(dialogContext, option.value), child: Text(option.key)),
         ],
       ));
       if (duration == null) return;
-      final expiresAt = duration == 'permanent' ? null : DateTime.now().toUtc().add(Duration(days: int.parse(duration))).toIso8601String();
+      DateTime? customExpiry;
+      if (duration == 'custom') {
+        final day = await showDatePicker(context: context, initialDate: DateTime.now().add(const Duration(days: 1)), firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 3650)));
+        if (day == null || !mounted) return;
+        final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 1))));
+        if (time == null) return;
+        customExpiry = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+      }
+      final expiresAt = duration == 'permanent' ? null : duration == 'custom'
+          ? customExpiry!.toUtc().toIso8601String()
+          : DateTime.now().toUtc().add(Duration(days: int.parse(duration))).toIso8601String();
       await db.rpc('admin_grant_cosmetic_with_expiry', params: {
         'p_cosmetic_id': item['id'], 'p_target_public_id': publicId, 'p_expires_at': expiresAt,
       });
