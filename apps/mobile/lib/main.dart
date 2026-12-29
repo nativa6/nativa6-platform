@@ -1,12 +1,16 @@
 import 'dart:async';
 // Flutter stable atual sinaliza a biblioteca Material como depreciada durante a transição.
-// Mantemos Material 3 para compatibilidade da beta enquanto o SDK evolui.
+// Mantemos Material 3 para uma interface consistente entre plataformas.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
+import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
@@ -18,8 +22,11 @@ const violet = Color(0xFF9B6BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await Firebase.initializeApp();
+  }
   await LiveKitClient.initialize();
+  await Supabase.initialize(url: projectUrl, publishableKey: publishableKey);
   runApp(const Nativa6App());
 }
 
@@ -28,12 +35,35 @@ class Nativa6App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Nativa6 Beta',
+    title: 'Nativa6',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(seedColor: violet, brightness: Brightness.dark),
-      scaffoldBackgroundColor: const Color(0xFF100D16),
+      scaffoldBackgroundColor: const Color(0xFF08060E),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF100A19),
+        foregroundColor: Colors.white,
+        centerTitle: false,
+        elevation: 0,
+        titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFF100B18),
+        indicatorColor: violet.withOpacity(.28),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          color: states.contains(WidgetState.selected) ? const Color(0xFFD7B7FF) : Colors.white60,
+          fontSize: 11,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        )),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF1A1324),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: violet.withOpacity(.18))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: violet, width: 1.4)),
+      ),
       useMaterial3: true,
     ),
     home: const AuthGate(),
@@ -72,6 +102,7 @@ class _LoginPageState extends State<LoginPage> {
   String gender = '';
   bool signup = false;
   bool busy = false;
+  bool passwordVisible = false;
   String? message;
 
   @override
@@ -115,43 +146,182 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> resetPassword() async {
+    final address = email.text.trim();
+    if (address.isEmpty) {
+      setState(() => message = 'Informe seu e-mail para receber o link de recuperação.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        address,
+        redirectTo: 'nativa6://login-callback/',
+      );
+      if (mounted) setState(() => message = 'Se o e-mail estiver cadastrado, você receberá o link de recuperação.');
+    } on AuthException catch (e) {
+      if (mounted) setState(() => message = e.message);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Não foi possível enviar o link: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  InputDecoration _loginDecoration(String label, IconData icon, {Widget? suffix}) =>
+      InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, color: const Color(0xFFE9D8FF)),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: const Color(0xDD0D0914),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(color: const Color(0xFFB58AFF).withOpacity(.42), width: 1.2),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: const BorderSide(color: Color(0xFFB64CFF), width: 1.8),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Nativa6')),
-    body: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(22),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(signup ? 'Criar conta' : 'Entrar', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 18),
-          if (signup) ...[
-            TextField(controller: displayName, decoration: const InputDecoration(labelText: 'Nome de exibição')),
-            const SizedBox(height: 12),
-            TextField(controller: username, decoration: const InputDecoration(labelText: 'Nome de usuário')),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(onPressed: () async { final now = DateTime.now(); final picked = await showDatePicker(context: context, initialDate: DateTime(now.year - 18, now.month, now.day), firstDate: DateTime(1900), lastDate: now); if (picked != null) setState(() => birthDate = picked); }, icon: const Icon(Icons.calendar_month), label: Text(birthDate == null ? 'Data de nascimento' : birthDate!.day.toString() + '/' + birthDate!.month.toString() + '/' + birthDate!.year.toString())),
-            DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender, decoration: const InputDecoration(labelText: 'Sexo'), items: const [DropdownMenuItem(value: 'Feminino', child: Text('Feminino')), DropdownMenuItem(value: 'Masculino', child: Text('Masculino')), DropdownMenuItem(value: 'Outro', child: Text('Outro')), DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar'))], onChanged: (v) => setState(() => gender = v ?? '')),
-            TextField(controller: country, decoration: const InputDecoration(labelText: 'País')),
-            TextField(controller: city, decoration: const InputDecoration(labelText: 'Cidade')),
-            const SizedBox(height: 12),
-          ],
-          TextField(controller: email, keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'E-mail')),
-          const SizedBox(height: 12),
-          TextField(controller: password, obscureText: true,
-            decoration: const InputDecoration(labelText: 'Senha')),
-          if (message != null) Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(message!),
+    backgroundColor: const Color(0xFF08050D),
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment.topCenter,
+              radius: 1.15,
+              colors: [Color(0xFF281044), Color(0xFF0B0711), Color(0xFF050408)],
+            ),
           ),
-          const SizedBox(height: 14),
-          FilledButton(onPressed: busy ? null : submit,
-            child: busy ? const CircularProgressIndicator() : Text(signup ? 'Cadastrar' : 'Entrar')),
-          TextButton(onPressed: busy ? null : () => setState(() { signup = !signup; message = null; }),
-            child: Text(signup ? 'Já tenho conta' : 'Criar uma conta')),
-        ]),
-      ),
-    )),
+        ),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: signup ? 150 : 245,
+                      child: Image.asset(
+                        'assets/branding/nativa6_anonymous.jpg',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(Icons.visibility_off_outlined, size: 100, color: Color(0xFFB64CFF)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Nativa6', textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, letterSpacing: -1.8)),
+                    const SizedBox(height: 9),
+                    const Text('CONECTE-SE  •  FAÇA AMIGOS  •  COMPARTILHE', textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFFD9B6FF), fontSize: 11, letterSpacing: 1.15, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 28),
+                    if (signup) ...[
+                      TextField(controller: displayName, textCapitalization: TextCapitalization.words, decoration: _loginDecoration('Nome de exibição', Icons.person_outline)),
+                      const SizedBox(height: 12),
+                      TextField(controller: username, decoration: _loginDecoration('Nome de usuário', Icons.alternate_email)),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : () async {
+                          final now = DateTime.now();
+                          final picked = await showDatePicker(context: context, initialDate: DateTime(now.year - 18, now.month, now.day), firstDate: DateTime(1900), lastDate: now);
+                          if (picked != null && mounted) setState(() => birthDate = picked);
+                        },
+                        icon: const Icon(Icons.calendar_month),
+                        label: Text(birthDate == null ? 'Data de nascimento' : '${birthDate!.day}/${birthDate!.month}/${birthDate!.year}'),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: gender.isEmpty ? null : gender,
+                        decoration: _loginDecoration('Sexo', Icons.people_outline),
+                        items: const [
+                          DropdownMenuItem(value: 'Feminino', child: Text('Feminino')),
+                          DropdownMenuItem(value: 'Masculino', child: Text('Masculino')),
+                          DropdownMenuItem(value: 'Outro', child: Text('Outro')),
+                          DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar')),
+                        ],
+                        onChanged: busy ? null : (v) => setState(() => gender = v ?? ''),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(controller: country, decoration: _loginDecoration('País', Icons.public)),
+                      const SizedBox(height: 12),
+                      TextField(controller: city, decoration: _loginDecoration('Cidade', Icons.location_city)),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.username, AutofillHints.email],
+                      decoration: _loginDecoration('E-mail', Icons.mail_outline)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: password,
+                      obscureText: !passwordVisible,
+                      autofillHints: [signup ? AutofillHints.newPassword : AutofillHints.password],
+                      decoration: _loginDecoration('Senha', Icons.lock_outline,
+                        suffix: IconButton(
+                          tooltip: passwordVisible ? 'Ocultar senha' : 'Mostrar senha',
+                          onPressed: () => setState(() => passwordVisible = !passwordVisible),
+                          icon: Icon(passwordVisible ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        )),
+                    ),
+                    if (message != null) ...[
+                      const SizedBox(height: 12),
+                      Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFE7C8FF))),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 58,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(30),
+                          gradient: const LinearGradient(colors: [Color(0xFFB20BFA), Color(0xFF6500C9), Color(0xFF8B13E8)]),
+                          boxShadow: [BoxShadow(color: Color(0xFF9B18F2).withOpacity(.28), blurRadius: 20, offset: Offset(0, 7))],
+                        ),
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: Colors.transparent, shadowColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
+                          onPressed: busy ? null : submit,
+                          child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                const Icon(Icons.login, size: 25), const SizedBox(width: 12),
+                                Text(signup ? 'Criar conta' : 'Entrar', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                              ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(children: [
+                      Expanded(child: Divider(color: Colors.white30)),
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: Text('ou', style: TextStyle(fontWeight: FontWeight.bold))),
+                      Expanded(child: Divider(color: Colors.white30)),
+                    ]),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56), side: const BorderSide(color: Color(0xFFB56AFF), width: 1.5), shape: const StadiumBorder(), foregroundColor: Colors.white),
+                      onPressed: busy ? null : () => setState(() { signup = !signup; message = null; }),
+                      icon: Icon(signup ? Icons.login : Icons.person_add_alt_1, size: 23),
+                      label: Text(signup ? 'Já tenho conta' : 'Criar Conta', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    ),
+                    if (!signup)
+                      TextButton(onPressed: busy ? null : resetPassword,
+                        child: const Text('Esqueceu sua senha?', style: TextStyle(color: Color(0xFFB52AFF), fontWeight: FontWeight.w700))),
+                    const SizedBox(height: 18),
+                    const Text('Nativa6  •  Conectando pessoas 💜', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFD9D0E5), fontSize: 13)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -162,23 +332,211 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
   int tab = 0;
-  final pages = const [FeedPage(), RoomsPage(), SocialHubPage(), ProfilePage()];
+  late final List<Widget> pages = [
+    const FeedPage(),
+    const RoomsPage(),
+    const SocialHubPage(initialTab: 2),
+    const ProfilePage(),
+  ];
+
+  int get pageIndex => switch (tab) {
+    0 => 0,
+    1 => 1,
+    3 => 2,
+    4 => 3,
+    _ => 0,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRemoteUpdate());
+  }
+
+  Future<void> _checkRemoteUpdate() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('app_settings')
+          .select('setting_value')
+          .eq('setting_key', 'android_update')
+          .maybeSingle();
+      if (row == null) return;
+
+      final config = Map<String, dynamic>.from(row['setting_value'] as Map);
+      final packageInfo = await PackageInfo.fromPlatform();
+      final installedBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
+      final latestBuild = int.tryParse(config['latest_build']?.toString() ?? '') ?? 0;
+      final minimumBuild = int.tryParse(config['minimum_supported_build']?.toString() ?? '') ?? 0;
+      final targetUrl = (config['download_url'] ?? config['store_url'] ?? '').toString().trim();
+      if (latestBuild <= installedBuild || targetUrl.isEmpty || !mounted) return;
+
+      final uri = Uri.tryParse(targetUrl);
+      if (uri == null || uri.scheme != 'https') return;
+      final mandatory = installedBuild < minimumBuild;
+      final notes = config['release_notes']?.toString().trim() ?? '';
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !mandatory,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Atualização disponível'),
+          content: Text(
+            notes.isEmpty
+                ? 'Há uma nova versão do Nativa6 disponível.'
+                : 'Há uma nova versão do Nativa6.\\n\\n$notes',
+          ),
+          actions: [
+            if (!mandatory)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Depois'),
+              ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                if (!opened && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Não foi possível abrir o endereço da atualização.')),
+                  );
+                }
+              },
+              child: const Text('Baixar atualização'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Uma falha na consulta de versão nunca deve impedir a abertura do aplicativo.
+    }
+  }
+
+  Future<void> _openSocialSection(int initialTab, String title) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SocialHubPage(initialTab: initialTab),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCreateMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF171020),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Criar no Nativa6', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.add_photo_alternate_outlined)),
+                title: const Text('Nova publicação'),
+                subtitle: const Text('Compartilhe um momento no feed'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 0);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.graphic_eq)),
+                title: const Text('Criar sala de voz'),
+                subtitle: const Text('Abra sua própria sala'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 1);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.chat_bubble_outline)),
+                title: const Text('Nova conversa'),
+                subtitle: const Text('Encontre alguém para conversar'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (mounted) setState(() => tab = 3);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String get _title => switch (tab) {
+    0 => 'Nativa6',
+    1 => 'Salas de voz',
+    3 => 'Conversas',
+    4 => 'Meu perfil',
+    _ => 'Nativa6',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('NATIVA6'), actions: [
-      IconButton(tooltip: 'Sair', onPressed: () => Supabase.instance.client.auth.signOut(),
-        icon: const Icon(Icons.logout)),
-    ]),
-    body: pages[tab],
+    appBar: AppBar(
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFC857), size: 20),
+          const SizedBox(width: 7),
+          Text(_title, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: .2)),
+        ],
+      ),
+      actions: [
+        if (tab == 0) ...[
+          IconButton(
+            tooltip: 'Descobrir pessoas',
+            onPressed: () => _openSocialSection(0, 'Descobrir'),
+            icon: const Icon(Icons.search_rounded),
+          ),
+          IconButton(
+            tooltip: 'Avisos',
+            onPressed: () => _openSocialSection(3, 'Avisos'),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+          IconButton(
+            tooltip: 'Carteira',
+            onPressed: () => _openSocialSection(4, 'Carteira'),
+            icon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFFFC857)),
+          ),
+        ],
+        if (tab == 4)
+          IconButton(
+            tooltip: 'Sair da conta',
+            onPressed: () => Supabase.instance.client.auth.signOut(),
+            icon: const Icon(Icons.logout_rounded),
+          ),
+      ],
+    ),
+    body: IndexedStack(index: pageIndex, children: pages),
     bottomNavigationBar: NavigationBar(
+      height: 72,
       selectedIndex: tab,
-      onDestinationSelected: (value) => setState(() => tab = value),
+      onDestinationSelected: (value) {
+        if (value == 2) {
+          _showCreateMenu();
+        } else {
+          setState(() => tab = value);
+        }
+      },
       destinations: const [
-        NavigationDestination(icon: Icon(Icons.dynamic_feed), label: 'Feed'),
-        NavigationDestination(icon: Icon(Icons.forum), label: 'Salas'),
-        NavigationDestination(icon: Icon(Icons.groups), label: 'Social'),
-        NavigationDestination(icon: Icon(Icons.person), label: 'Perfil'),
+        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Início'),
+        NavigationDestination(icon: Icon(Icons.graphic_eq_rounded), selectedIcon: Icon(Icons.graphic_eq_rounded), label: 'Salas'),
+        NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
+        NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
+        NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
       ],
     ),
   );
@@ -201,46 +559,58 @@ class _FeedPageState extends State<FeedPage> {
   }
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('posts')
-      .select('id, author_id, content, media_url, created_at, post_likes(user_id), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> deletePost(String postId) async {
-    final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-      title: const Text('Excluir publicação?'),
-      content: const Text('Essa ação não pode ser desfeita.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
-      ],
-    ));
+  Future<void> deleteOwnPost(Map<String, dynamic> post) async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null || post['author_id'] != userId) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Apagar publicação?'),
+        content: const Text('Essa publicação será removida do feed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Apagar')),
+        ],
+      ),
+    );
     if (confirmed != true) return;
     try {
-      await Supabase.instance.client.from('posts').delete()
-        .eq('id', postId)
-        .eq('author_id', Supabase.instance.client.auth.currentUser!.id);
-      if (mounted) setState(() {});
+      await db.from('posts').delete().eq('id', post['id']).eq('author_id', userId);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Publicação apagada.')),
+        );
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível excluir: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível apagar a publicação: $e')),
+        );
+      }
     }
   }
 
   Future<void> commentOnPost(String postId) async {
-    String content = '';
+    final input = TextEditingController();
     final messenger = ScaffoldMessenger.of(context);
-    final result = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+    final content = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Comentar publicação'),
-      content: TextField(autofocus: true, maxLines: 3, maxLength: 2000,
-        onChanged: (value) => content = value,
+      content: TextField(controller: input, autofocus: true, maxLines: 3, maxLength: 2000,
         decoration: const InputDecoration(hintText: 'Escreva um comentário')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, content.trim()), child: const Text('Enviar')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, input.text.trim()), child: const Text('Enviar')),
       ],
     ));
-    if (result == null || result.isEmpty) return;
-    content = result;
+    input.dispose();
+    if (content == null || content.isEmpty) return;
     try {
       await Supabase.instance.client.from('post_comments').insert({
         'post_id': postId, 'user_id': Supabase.instance.client.auth.currentUser!.id, 'content': content,
@@ -284,14 +654,54 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-    Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-      Row(children: [Expanded(child: TextField(controller: controller, maxLines: 3, minLines: 1,
-        decoration: const InputDecoration(hintText: 'Compartilhe uma publicação...'))),
-        IconButton(tooltip: 'Adicionar foto', onPressed: busy ? null : choosePostPhoto, icon: const Icon(Icons.photo_library_outlined)),
-        IconButton(onPressed: busy ? null : publish, icon: const Icon(Icons.send, color: violet)),
-      ]),
-      if (selectedPhoto != null) ListTile(dense: true, leading: const Icon(Icons.image), title: Text(selectedPhoto!.name), trailing: IconButton(onPressed: () => setState(() => selectedPhoto = null), icon: const Icon(Icons.close))),
-    ])),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF21132F), Color(0xFF120D1B)],
+          ),
+          border: Border.all(color: const Color(0xFF9B6BFF).withOpacity(.30)),
+          boxShadow: [BoxShadow(color: const Color(0xFF8B35E8).withOpacity(.10), blurRadius: 18, offset: const Offset(0, 6))],
+        ),
+        child: Column(children: [
+          Row(children: [
+            const CircleAvatar(radius: 20, backgroundColor: Color(0xFF4A286E), child: Icon(Icons.person, color: Colors.white70)),
+            const SizedBox(width: 10),
+            Expanded(child: TextField(
+              controller: controller,
+              maxLines: 3,
+              minLines: 1,
+              decoration: InputDecoration(
+                hintText: 'No que você está pensando?',
+                filled: true,
+                fillColor: const Color(0xFF0C0912),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+              ),
+            )),
+          ]),
+          if (selectedPhoto != null)
+            ListTile(dense: true, leading: const Icon(Icons.image_outlined, color: Color(0xFFD7B7FF)),
+              title: Text(selectedPhoto!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: IconButton(onPressed: () => setState(() => selectedPhoto = null), icon: const Icon(Icons.close))),
+          const SizedBox(height: 6),
+          Row(children: [
+            TextButton.icon(onPressed: busy ? null : choosePostPhoto, icon: const Icon(Icons.photo_library_outlined), label: const Text('Foto')),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: busy ? null : publish,
+              icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded, size: 17),
+              label: const Text('Publicar'),
+            ),
+          ]),
+        ]),
+      ),
+    ),
     Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
       key: ValueKey(tabRefreshKey),
       future: load(),
@@ -301,8 +711,18 @@ class _FeedPageState extends State<FeedPage> {
         final posts = snapshot.data ?? [];
         if (posts.isEmpty) return const Center(child: Text('Ainda não há publicações.'));
         return RefreshIndicator(onRefresh: () async { setState(() {}); },
-          child: ListView.builder(itemCount: posts.length, itemBuilder: (context, index) {
-            final post = posts[index];
+          child: ListView.builder(itemCount: posts.length + 1, itemBuilder: (context, index) {
+            if (index == 0) {
+              return const Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: Row(children: [
+                  Icon(Icons.auto_awesome, color: Color(0xFFD7B7FF), size: 18),
+                  SizedBox(width: 8),
+                  Text('Momentos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                ]),
+              );
+            }
+            final post = posts[index - 1];
             final profile = post['profiles'] as Map<String, dynamic>?;
             return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: ListTile(
@@ -311,46 +731,24 @@ class _FeedPageState extends State<FeedPage> {
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if ((post['content'] ?? '').toString().isNotEmpty) Text(post['content'].toString()),
                   if ((post['media_url'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(post['media_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Text('Não foi possível carregar a foto.')))),
-                  Row(children: [
-                    const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent),
-                    const SizedBox(width: 5),
-                    Text('${(post['post_likes'] as List? ?? []).length} curtidas'),
-                  ]),
+                  Row(children: [const Icon(Icons.favorite, size: 16, color: Colors.pinkAccent), const SizedBox(width: 5), Text('${((post['post_likes'] as List?)?.isNotEmpty == true ? ((post['post_likes'] as List).first['count'] ?? 0) : 0)} curtidas')]),
                 ]),
                 trailing: Wrap(children: [
-                  if (post['author_id'] == Supabase.instance.client.auth.currentUser!.id)
-                    IconButton(tooltip: 'Excluir publicação', icon: const Icon(Icons.delete_outline), onPressed: () => deletePost(post['id'].toString())),
-                  Builder(builder: (buttonContext) {
-                    final likes = List<Map<String, dynamic>>.from(post['post_likes'] as List? ?? []);
-                    final userId = Supabase.instance.client.auth.currentUser!.id;
-                    final liked = likes.any((like) => like['user_id'] == userId);
-                    return IconButton(
-                      tooltip: liked ? 'Retirar curtida' : 'Curtir',
-                      icon: Icon(liked ? Icons.favorite : Icons.favorite_border,
-                        color: liked ? Colors.pinkAccent : null),
-                      onPressed: () async {
-                        try {
-                          final db = Supabase.instance.client;
-                          if (liked) {
-                            await db.from('post_likes').delete()
-                              .eq('post_id', post['id']).eq('user_id', userId);
-                          } else {
-                            await db.from('post_likes').insert({
-                              'post_id': post['id'], 'user_id': userId,
-                            });
-                          }
-                          if (buttonContext.mounted) setState(() {});
-                        } catch (e) {
-                          if (buttonContext.mounted) {
-                            ScaffoldMessenger.of(buttonContext).showSnackBar(
-                              SnackBar(content: Text('Falha ao atualizar curtida: $e')));
-                          }
-                        }
-                      },
-                    );
+                  IconButton(tooltip: 'Curtir', icon: const Icon(Icons.favorite_border), onPressed: () async {
+                    try {
+                      await Supabase.instance.client.from('post_likes').upsert({
+                        'post_id': post['id'], 'user_id': Supabase.instance.client.auth.currentUser!.id,
+                      }, onConflict: 'post_id,user_id');
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicação curtida.')));
+                    } catch (e) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao curtir: $e')));
+                    }
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
+                  if (post['author_id'] == Supabase.instance.client.auth.currentUser?.id)
+                    IconButton(tooltip: 'Apagar minha publicação', icon: const Icon(Icons.delete_outline),
+                      onPressed: () => deleteOwnPost(post)),
                 ]),
                 onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));
