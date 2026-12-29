@@ -32,7 +32,7 @@ class Nativa6SocialService {
         .neq('id', userId);
     if (term.isNotEmpty) {
       request = request.or(
-        'username.ilike.%' + term + '%,display_name.ilike.%' + term + '%',
+        'username.ilike.%$term%,display_name.ilike.%$term%',
       );
     }
     final rows = await request
@@ -40,6 +40,7 @@ class Nativa6SocialService {
         .limit(limit);
     return List<Map<String, dynamic>>.from(rows);
   }
+
   Future<void> sendFriendRequest(String receiverId) async {
     await _db.rpc('request_friend', params: {'p_receiver_id': receiverId});
   }
@@ -76,7 +77,7 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> followersOf(String profileId) async {
     final rows = await _db
         .from('follows')
-        .select('follower_id,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .select('follower_id,created_at,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('following_id', profileId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
@@ -85,7 +86,7 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> followingOf(String profileId) async {
     final rows = await _db
         .from('follows')
-        .select('following_id,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .select('following_id,created_at,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('follower_id', profileId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
