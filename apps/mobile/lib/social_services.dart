@@ -48,7 +48,7 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> incomingRequests() async {
     final rows = await _db
         .from('friend_requests')
-        .select('id,sender_id,created_at,profiles!friend_requests_sender_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .select('id,sender_id,created_at,profiles!friend_requests_sender_id_fkey(username,display_name,avatar_url)')
         .eq('receiver_id', userId)
         .eq('status', 'pending')
         .order('created_at', ascending: false);
@@ -68,41 +68,38 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> friends() async {
     final rows = await _db
         .from('friendships')
-        .select('friend_id,created_at,profiles!friendships_friend_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .select('friend_id,created_at,profiles!friendships_friend_id_fkey(id,username,display_name,avatar_url)')
         .eq('user_id', userId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
   Future<List<Map<String, dynamic>>> followersOf(String profileId) async {
-    final rows = await _db
-        .from('follows')
-        .select('follower_id,created_at,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
+    final rows = await _db.from('follows')
+        .select('follower_id,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('following_id', profileId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
   Future<List<Map<String, dynamic>>> followingOf(String profileId) async {
-    final rows = await _db
-        .from('follows')
-        .select('following_id,created_at,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
+    final rows = await _db.from('follows')
+        .select('following_id,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('follower_id', profileId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
   Future<List<Map<String, dynamic>>> profileVisitors() async {
-    final rows = await _db
-        .from('profile_visits')
+    final rows = await _db.from('profile_visits')
         .select('visitor_id,visited_at,profiles!profile_visits_visitor_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('profile_id', userId)
+        .neq('visitor_id', userId)
         .order('visited_at', ascending: false)
         .limit(100);
     final seen = <String>{};
     return List<Map<String, dynamic>>.from(rows)
-        .where((row) => seen.add(row['visitor_id'].toString()))
-        .toList();
+        .where((row) => seen.add(row['visitor_id'].toString())).toList();
   }
 
   Future<void> registerProfileVisit(String profileId) async {
