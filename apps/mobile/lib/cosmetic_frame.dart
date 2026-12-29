@@ -5,6 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'admin_frame.dart';
 
+bool hasRenderableCosmeticFrame({String? assetUrl, String? animationKey}) =>
+    (assetUrl?.trim().isNotEmpty ?? false) || animationKey == 'admin_3d_frame_loop';
+
 class Nativa6CosmeticFrame extends StatelessWidget {
   const Nativa6CosmeticFrame({
     super.key,

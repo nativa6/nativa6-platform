@@ -15,6 +15,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   Room? _room; bool _connecting=false,_connected=false,_muted=true,_leaving=false,_canPublish=true; String? _error; int _chairs=8; Set<int> _lockedSeats=<int>{}; bool _canManageSeats=false;
   late Future<List<Map<String,dynamic>>> _members,_times,_contributors;
   RealtimeChannel? _membersChannel;
+  RealtimeChannel? _cosmeticsChannel;
   Timer? _entryEffectTimer;
   String? _entryEffectUrl;
   String? _entryDisplayName;
@@ -42,6 +43,26 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       },
     ).subscribe();
     _membersChannel=channel;
+    // Atualiza molduras e efeitos sem exigir que a pessoa saia e entre novamente.
+    final cosmeticsChannel = db.channel('voice-room-cosmetics-${widget.roomId}')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'user_equipped_cosmetics',
+        callback: (_) {
+          if (mounted) setState(_refresh);
+        },
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'cosmetic_catalog',
+        callback: (_) {
+          if (mounted) setState(_refresh);
+        },
+      )
+      .subscribe();
+    _cosmeticsChannel = cosmeticsChannel;
     // O evento INSERT da própria entrada pode ocorrer antes da assinatura realtime.
     unawaited(_showRoomEntry(uid));
   }
@@ -274,6 +295,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});}catch(_){}if(mounted)setState((){_connected=false;_muted=true;_leaving=false;});}
   @override void dispose(){
     _membersChannel?.unsubscribe();
+    _cosmeticsChannel?.unsubscribe();
     _entryEffectTimer?.cancel();
     final room=_room;
     if(room!=null)unawaited(room.disconnect());
@@ -327,16 +349,18 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
           final equipped=Map<String,dynamic>.from(m?['equipped_cosmetics'] as Map? ?? {});
           final frame=Map<String,dynamic>.from(equipped['frame'] as Map? ?? {});
           final frameUrl=frame['asset_url']?.toString();
+          final frameAnimation=frame['animation_key']?.toString();
+          final hasFrame=hasRenderableCosmeticFrame(assetUrl:frameUrl,animationKey:frameAnimation);
           Widget seatFace;
           if(locked){
             seatFace=const Icon(Icons.lock_rounded,color:Colors.white70,size:24);
           }else if(m==null){
             seatFace=const Icon(Icons.add,color:Color(0xFFB78AFF),size:28);
-          }else if(frameUrl!=null&&frameUrl.isNotEmpty){
+          }else if(hasFrame){
             seatFace=Nativa6CosmeticFrame(
               size:70,
               assetUrl:frameUrl,
-              animationKey:frame['animation_key']?.toString(),
+              animationKey:frameAnimation,
               child:CircleAvatar(
                 radius:22,
                 backgroundColor:const Color(0xFF241B32),
