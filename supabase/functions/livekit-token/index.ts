@@ -101,6 +101,18 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "Sessão inválida ou expirada." }, 401);
     }
 
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) {
+      return jsonResponse({ error: "Não foi possível validar o estado da conta." }, 500);
+    }
+    if (profile?.is_active !== true) {
+      return jsonResponse({ error: "Esta conta está suspensa." }, 403);
+    }
+
     const body = await req.json().catch(() => ({}));
     const roomId = typeof body.room_id === "string" ? body.room_id : "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roomId)) {
