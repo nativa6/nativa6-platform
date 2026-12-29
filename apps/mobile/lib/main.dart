@@ -494,68 +494,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openSocialSection(int initialTab, String title) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: SocialHubPage(initialTab: initialTab),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showCreateMenu() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF171020),
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Criar no Nativa6', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(height: 10),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.add_photo_alternate_outlined)),
-                title: const Text('Nova publicação'),
-                subtitle: const Text('Compartilhe um momento no feed'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 0);
-                },
-              ),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.graphic_eq)),
-                title: const Text('Criar sala de voz'),
-                subtitle: const Text('Abra sua própria sala'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 1);
-                },
-              ),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.chat_bubble_outline)),
-                title: const Text('Nova conversa'),
-                subtitle: const Text('Encontre alguém para conversar'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 3);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   String get _title => switch (tab) {
     0 => 'Descoberta',
     1 => 'Publicações',
