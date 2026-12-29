@@ -29,7 +29,7 @@ FORBIDDEN_EXACT_NAMES = {
     "id_ed25519",
 }
 
-MIGRATION_PATTERN = re.compile(r"^\\d{12}(?:\\d{2})?_[a-z0-9_]+\\.sql$")
+MIGRATION_PATTERN = re.compile(r"^\d{12}(?:\d{2})?_[a-z0-9_]+\.sql$")
 
 
 def main() -> int:
