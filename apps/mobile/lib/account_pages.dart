@@ -19,7 +19,7 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
     final id = db.auth.currentUser!.id;
     final rows = await Future.wait([
       db.from('wallets').select('balance,diamonds,updated_at').eq('user_id', id).maybeSingle(),
-      db.from('wallet_transactions').select('id,type,amount,description,currency,status,created_at')
+      db.from('wallet_transactions').select('id,type,amount,description,currency,status,created_at,source_type')
         .eq('user_id', id).order('created_at', ascending: false).limit(100),
     ]);
     return {'wallet': rows[0] ?? {'balance': 0, 'diamonds': 0}, 'transactions': rows[1]};
@@ -55,10 +55,11 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
             final currency = tx['currency'] == 'diamonds' ? 'diamantes' : 'moedas';
             final date = DateTime.tryParse(tx['created_at']?.toString() ?? '')?.toLocal();
             final dateText = _formatNativaDate(date);
+            final source = tx['source_type'] == 'room_gift_purchase' ? 'presente enviado na sala' : tx['source_type'] == 'private_gift_purchase' ? 'presente enviado no privado' : tx['source_type']?.toString();
             return ListTile(
               leading: Icon(credit ? Icons.add_circle_outline : Icons.remove_circle_outline, color: credit ? Colors.greenAccent : Colors.orangeAccent),
               title: Text(tx['description']?.toString() ?? 'Movimentação'),
-              subtitle: Text('$currency • $dateText'),
+              subtitle: Text('$currency • $dateText${source == null ? '' : ' • $source'}'),
               trailing: Text('${credit ? '+' : '-'}${tx['amount'] ?? 0}'),
             );
           }),
@@ -78,7 +79,7 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final db = Supabase.instance.client;
     final rows = await db.from('wallet_transactions')
-      .select('id,amount,description,reference_id,status,created_at')
+      .select('id,amount,description,reference_id,status,created_at,source_type')
       .eq('user_id', db.auth.currentUser!.id)
       .eq('currency', 'diamonds').eq('type', 'credit')
       .order('created_at', ascending: false).limit(200);
@@ -128,10 +129,11 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
             final dateText = _formatNativaDate(date);
             final percent = row['earning_percent'] as num?;
             final percentText = percent == null ? 'percentual indisponível' : '${percent.toStringAsFixed(1)}%';
+            final sourceText = row['source_type'] == 'room_gift' ? 'Presente em sala' : 'Presente privado';
             return ListTile(
               leading: const Icon(Icons.card_giftcard, color: Color(0xFFD7B7FF)),
               title: Text(row['gift_name'] == null ? (row['description']?.toString() ?? 'Diamantes recebidos') : 'Presente: ${row['gift_name']}'),
-              subtitle: Text('$dateText • ${row['status'] ?? '—'} • $percentText'),
+              subtitle: Text('$sourceText • $dateText • ${row['status'] ?? '—'} • $percentText'),
               trailing: Text('+ ${row['amount'] ?? 0}'),
             );
           }),
