@@ -445,9 +445,11 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                   });
                   if (!dialogContext.mounted) return;
                   Navigator.pop(dialogContext);
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Saldo atualizado para ${wallet['display_name'] ?? wallet['username'] ?? 'ID $publicId'}.'),
-                  ));
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('Saldo atualizado para ${wallet['display_name'] ?? wallet['username'] ?? 'ID $publicId'}.'),
+                    ));
+                  }
                 } catch (e) {
                   if (dialogContext.mounted) {
                     setDialogState(() => saving = false);
@@ -482,13 +484,13 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
             SimpleDialogOption(onPressed: () => Navigator.pop(dialogContext, option.value), child: Text(option.key)),
         ],
       ));
-      if (duration == null) return;
+      if (duration == null || !mounted) return;
       DateTime? customExpiry;
       if (duration == 'custom') {
         final day = await showDatePicker(context: context, initialDate: DateTime.now().add(const Duration(days: 1)), firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 3650)));
         if (day == null || !mounted) return;
         final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 1))));
-        if (time == null) return;
+        if (time == null || !mounted) return;
         customExpiry = DateTime(day.year, day.month, day.day, time.hour, time.minute);
       }
       final expiresAt = duration == 'permanent' ? null : duration == 'custom'
