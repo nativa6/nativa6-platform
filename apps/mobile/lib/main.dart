@@ -618,8 +618,26 @@ class _FeedPageState extends State<FeedPage> {
     if (photo != null && mounted) setState(() => selectedPhoto = photo);
   }
   Future<List<Map<String, dynamic>>> load() async {
-    final rows = await Supabase.instance.client.from('posts')
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return <Map<String, dynamic>>[];
+    final own = await db.from('profile_details')
+        .select('gender').eq('user_id', userId).maybeSingle();
+    final gender = own?['gender']?.toString();
+    final opposite = gender == 'Feminino'
+        ? 'Masculino'
+        : gender == 'Masculino'
+            ? 'Feminino'
+            : null;
+    if (opposite == null) return <Map<String, dynamic>>[];
+    final matches = await db.from('profile_details')
+        .select('user_id').eq('gender', opposite);
+    final ids = List<Map<String, dynamic>>.from(matches)
+        .map((row) => row['user_id'].toString()).where((id) => id != userId).toList();
+    if (ids.isEmpty) return <Map<String, dynamic>>[];
+    final rows = await db.from('posts')
       .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
+      .inFilter('author_id', ids)
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
