@@ -2,6 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+String _formatNativaDate(DateTime? date) {
+  if (date == null) return '';
+  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+}
+
 class Nativa6WalletPage extends StatefulWidget {
   const Nativa6WalletPage({super.key});
   @override
@@ -49,7 +54,7 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
             final credit = tx['type'] == 'credit';
             final currency = tx['currency'] == 'diamonds' ? 'diamantes' : 'moedas';
             final date = DateTime.tryParse(tx['created_at']?.toString() ?? '')?.toLocal();
-            final dateText = date == null ? '' : date.day.toString().padLeft(2, '0') + '/' + date.month.toString().padLeft(2, '0') + '/' + date.year.toString();
+            final dateText = _formatNativaDate(date);
             return ListTile(
               leading: Icon(credit ? Icons.add_circle_outline : Icons.remove_circle_outline, color: credit ? Colors.greenAccent : Colors.orangeAccent),
               title: Text(tx['description']?.toString() ?? 'Movimentação'),
