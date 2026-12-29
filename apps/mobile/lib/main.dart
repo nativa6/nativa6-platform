@@ -894,26 +894,56 @@ class _RoomsPageState extends State<RoomsPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final db = Supabase.instance.client;
     final uid = db.auth.currentUser!.id;
-    final visibility = 'room_kind.neq.personal,owner_id.eq.$uid';
+    final visibility = 'and(room_kind.neq.personal,is_live.eq.true),owner_id.eq.$uid';
     final rows = await db.from('rooms')
       .select('id, owner_id, name, description, cover_url, is_live, room_kind, is_locked, chair_count, profiles!rooms_owner_id_fkey(username)')
       .eq('is_archived', false)
-      .eq('is_live', true)
       .or(visibility)
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> _createPersonalRoom() async {
+  Future<void> _createPublicRoom() async {
+    final name = TextEditingController();
+    final description = TextEditingController();
+    final details = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Criar sala pública'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, autofocus: true, maxLength: 48,
+            decoration: const InputDecoration(labelText: 'Nome da sala')),
+          const SizedBox(height: 8),
+          TextField(controller: description, maxLength: 180, maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Descrição (opcional)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, {
+            'name': name.text.trim(), 'description': description.text.trim(),
+          }), child: const Text('Criar sala')),
+        ],
+      ),
+    );
+    name.dispose();
+    description.dispose();
+    if (details == null || details['name']!.length < 3) return;
     try {
-      await Supabase.instance.client.rpc('get_or_create_personal_room');
+      final db = Supabase.instance.client;
+      final roomId = await db.rpc('create_public_voice_room', params: {
+        'p_name': details['name'], 'p_description': details['description'],
+      });
+      await db.rpc('join_voice_room', params: {'p_room_id': roomId});
+      if (!mounted) return;
+      setState(() {});
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => RoomChatPage(roomId: roomId.toString(), roomName: details['name']!),
+      ));
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível criar sua sala: $e')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível criar a sala: $e')),
+      );
     }
   }
 
@@ -934,12 +964,12 @@ class _RoomsPageState extends State<RoomsPage> {
         if (snapshot.hasError) return Center(child: Text('Erro ao carregar salas: ${snapshot.error}'));
         final rooms = snapshot.data ?? [];
         final uid = Supabase.instance.client.auth.currentUser!.id;
-        final hasPersonalRoom = rooms.any((room) =>
-          room['owner_id'] == uid && room['room_kind'] == 'personal');
+        final hasPublicRoom = rooms.any((room) =>
+          room['owner_id'] == uid && room['room_kind'] == 'extra');
         return ListView.builder(
-          itemCount: rooms.length + (hasPersonalRoom ? 0 : 1),
+          itemCount: rooms.length + (hasPublicRoom ? 0 : 1),
           itemBuilder: (context, index) {
-          if (!hasPersonalRoom && index == 0) {
+          if (!hasPublicRoom && index == 0) {
             return Card(
               margin: const EdgeInsets.all(12),
               child: Padding(
@@ -947,14 +977,14 @@ class _RoomsPageState extends State<RoomsPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Icon(Icons.meeting_room_outlined, color: violet, size: 34),
                   const SizedBox(height: 10),
-                  Text('Vamos criar sua sala?', style: Theme.of(context).textTheme.titleLarge),
+                  Text('Crie sua sala pública', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 6),
-                  const Text('Tenha seu próprio espaço para conversar, receber pessoas e usar as cadeiras de voz.'),
+                  const Text('Abra uma sala para outras pessoas encontrarem, entrarem e conversarem com você.'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _createPersonalRoom,
+                    onPressed: _createPublicRoom,
                     icon: const Icon(Icons.add_home_work_outlined),
-                    label: const Text('Criar minha sala'),
+                    label: const Text('Criar sala pública'),
                   ),
                 ]),
               ),
@@ -969,7 +999,8 @@ class _RoomsPageState extends State<RoomsPage> {
                     errorBuilder: (_, _, _) => const SizedBox(width: 92, height: 72, child: Icon(Icons.broken_image_outlined)))),
             title: Text(room['name'].toString()),
             subtitle: Text([
-              room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala'),
+              room['room_kind'] == 'personal' ? 'Sala pessoal' : (room['description']?.toString() ?? 'Sala pública'),
+              room['is_live'] == true ? 'Aberta agora' : 'Fechada',
               room['is_locked'] == true ? 'Trancada' : 'Pública',
             ].where((v) => v.toString().isNotEmpty).join(' • ')),
             trailing: room['owner_id'] == Supabase.instance.client.auth.currentUser!.id
@@ -977,6 +1008,17 @@ class _RoomsPageState extends State<RoomsPage> {
                   onSelected: (value) async {
                     if (value == 'cover') {
                       await _requestRoomCover(room);
+                      return;
+                    }
+                    if (value == 'open' || value == 'close') {
+                      try {
+                        await Supabase.instance.client.rpc('set_voice_room_live', params: {
+                          'p_room_id': room['id'], 'p_is_live': value == 'open',
+                        });
+                        if (mounted) setState(() {});
+                      } catch (e) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível alterar a sala: $e')));
+                      }
                       return;
                     }
                     final setPassword = value == 'lock';
@@ -1005,6 +1047,8 @@ class _RoomsPageState extends State<RoomsPage> {
                     }
                   },
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: room['is_live'] == true ? 'close' : 'open',
+                      child: Text(room['is_live'] == true ? 'Fechar sala' : 'Abrir sala')),
                     const PopupMenuItem(value: 'cover', child: Text('Solicitar capa foto/GIF')),
                     PopupMenuItem(value: 'lock', child: Text(room['is_locked'] == true ? 'Trocar senha' : 'Trancar com senha')),
                     if (room['is_locked'] == true) const PopupMenuItem(value: 'unlock', child: Text('Destrancar sala')),
@@ -1032,6 +1076,9 @@ class _RoomsPageState extends State<RoomsPage> {
                     ],
                   ));
                   if (roomPassword == null) return;
+                }
+                if (room['is_live'] != true && room['owner_id'] == db.auth.currentUser!.id) {
+                  await db.rpc('set_voice_room_live', params: {'p_room_id': roomId, 'p_is_live': true});
                 }
                 await db.rpc('join_voice_room', params: {'p_room_id': roomId, 'p_password': roomPassword});
                 if (!mounted) return;
