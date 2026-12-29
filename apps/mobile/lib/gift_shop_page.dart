@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _giftViolet = Color(0xFF9B6BFF);
+
+class GiftShopPage extends StatefulWidget {
+  const GiftShopPage({
+    super.key,
+    required this.receiverId,
+    required this.receiverName,
+    this.roomId,
+  });
+
+  final String receiverId;
+  final String receiverName;
+  final String? roomId;
+
+  @override
+  State<GiftShopPage> createState() => _GiftShopPageState();
+}
+
+class _GiftShopPageState extends State<GiftShopPage> {
+  final db = Supabase.instance.client;
+  late Future<List<Map<String, dynamic>>> gifts;
+  late Future<Map<String, dynamic>?> wallet;
+  int quantity = 1;
+  String? sendingGiftId;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  void reload() {
+    gifts = db.from('gift_catalog')
+        .select('id,name,coin_price,diamond_reward,animation_key')
+        .eq('is_active', true)
+        .order('coin_price');
+    wallet = db.from('wallets')
+        .select('balance,diamonds')
+        .eq('user_id', db.auth.currentUser!.id)
+        .maybeSingle();
+  }
+
+  IconData _giftIcon(String name) {
+    final value = name.toLowerCase();
+    if (value.contains('rosa')) return Icons.local_florist_rounded;
+    if (value.contains('cora')) return Icons.favorite_rounded;
+    if (value.contains('coroa')) return Icons.workspace_premium_rounded;
+    if (value.contains('estrela')) return Icons.star_rounded;
+    if (value.contains('diamante')) return Icons.diamond_rounded;
+    if (value.contains('troféu') || value.contains('trofeu')) return Icons.emoji_events_rounded;
+    return Icons.card_giftcard_rounded;
+  }
+
+  Color _giftColor(String name) {
+    final value = name.toLowerCase();
+    if (value.contains('rosa')) return const Color(0xFFFF6EAA);
+    if (value.contains('cora')) return const Color(0xFFFF5D83);
+    if (value.contains('coroa')) return const Color(0xFFFFC857);
+    if (value.contains('estrela')) return const Color(0xFFFFD76A);
+    if (value.contains('diamante')) return const Color(0xFF68C9FF);
+    return const Color(0xFFD7B7FF);
+  }
+
+  Future<void> send(Map<String, dynamic> gift) async {
+    if (widget.receiverId == db.auth.currentUser?.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Escolha outra pessoa para enviar um presente.')),
+      );
+      return;
+    }
+    final giftId = gift['id'].toString();
+    setState(() => sendingGiftId = giftId);
+    try {
+      final params = <String, dynamic>{
+        'p_receiver_id': widget.receiverId,
+        'p_gift_id': giftId,
+        'p_quantity': quantity,
+      };
+      final function = widget.roomId == null ? 'send_virtual_gift' : 'send_room_gift';
+      if (widget.roomId != null) params['p_room_id'] = widget.roomId;
+      await db.rpc(function, params: params);
+      if (!mounted) return;
+      setState(reload);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Presente enviado para ${widget.receiverName}!')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar o presente: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sendingGiftId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Presentes')),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: gifts,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('Não foi possível carregar os presentes: ${snapshot.error}'));
+        }
+        final items = snapshot.data ?? [];
+        if (items.isEmpty) return const Center(child: Text('Nenhum presente disponível no momento.'));
+        return Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: const LinearGradient(colors: [Color(0xFF42205F), Color(0xFF171020)]),
+                border: Border.all(color: _giftViolet.withOpacity(.35)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFC857), size: 28),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Para ${widget.receiverName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const Text('Escolha um presente com preço definido.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                ])),
+                FutureBuilder<Map<String, dynamic>?>(
+                  future: wallet,
+                  builder: (context, balance) {
+                    if (balance.connectionState == ConnectionState.waiting) {
+                      return const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2));
+                    }
+                    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      const Icon(Icons.monetization_on_rounded, color: Color(0xFFFFC857), size: 19),
+                      Text('${balance.data?['balance'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    ]);
+                  },
+                ),
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Row(children: [
+              const Expanded(child: Text('Quantidade', style: TextStyle(fontWeight: FontWeight.w700))),
+              IconButton(
+                tooltip: 'Diminuir quantidade',
+                onPressed: quantity <= 1 || sendingGiftId != null ? null : () => setState(() => quantity--),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              Text('$quantity', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              IconButton(
+                tooltip: 'Aumentar quantidade',
+                onPressed: quantity >= 10 || sendingGiftId != null ? null : () => setState(() => quantity++),
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ]),
+          ),
+          Expanded(child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: MediaQuery.sizeOf(context).width >= 650 ? 4 : 3,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: .78,
+            ),
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final gift = items[index];
+              final name = gift['name'].toString();
+              final price = (gift['coin_price'] as num?)?.toInt() ?? 0;
+              final reward = (gift['diamond_reward'] as num?)?.toInt() ?? 0;
+              final id = gift['id'].toString();
+              final color = _giftColor(name);
+              return Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: const Color(0xFF171020),
+                  border: Border.all(color: color.withOpacity(.24)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(children: [
+                    Expanded(child: Center(
+                      child: Container(
+                        width: 66, height: 66,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: color.withOpacity(.12),
+                          boxShadow: [BoxShadow(color: color.withOpacity(.13), blurRadius: 18)],
+                        ),
+                        child: Icon(_giftIcon(name), color: color, size: 38),
+                      ),
+                    )),
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Icon(Icons.monetization_on_rounded, color: Color(0xFFFFC857), size: 14),
+                      const SizedBox(width: 3),
+                      Text('$price', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                    ]),
+                    if (reward > 0)
+                      Text('+$reward diamantes', style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 34,
+                      child: FilledButton(
+                        onPressed: sendingGiftId != null ? null : () => send(gift),
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7936C6), padding: EdgeInsets.zero),
+                        child: sendingGiftId == id
+                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Enviar', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                  ]),
+                ),
+              );
+            },
+          )),
+        ]);
+      },
+    ),
+  );
+}

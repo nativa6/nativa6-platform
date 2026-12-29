@@ -7,6 +7,7 @@ import 'cosmetics_page.dart';
 import 'cosmetic_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
+import 'gift_shop_page.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -625,6 +626,20 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                           onPressed: actionBusy ? null : openMessage,
                           icon: const Icon(Icons.chat_bubble_outline),
                           label: const Text('Enviar mensagem'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: actionBusy ? null : () => Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => GiftShopPage(
+                              receiverId: widget.userId,
+                              receiverName: p['display_name']?.toString() ?? 'Pessoa',
+                            ),
+                          )),
+                          icon: const Icon(Icons.card_giftcard),
+                          label: const Text('Enviar presente'),
                         ),
                       ),
                     ],
