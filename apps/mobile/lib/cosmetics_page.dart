@@ -535,7 +535,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                 subtitle: Text('${row['reason'] ?? 'Sem motivo'}\nStatus: ${row['status'] ?? '—'}'),
                 trailing: TextButton(onPressed: () async {
                   try {
-                    await db.from('reports').update({'status':'reviewed'}).eq('id',row['id']);
+                    await db.from('reports').update({'status':'resolved'}).eq('id',row['id']);
                     if (sheetContext.mounted) Navigator.pop(sheetContext);
                     await showReports();
                   } catch (e) {
