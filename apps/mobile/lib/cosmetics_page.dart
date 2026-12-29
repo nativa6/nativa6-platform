@@ -26,25 +26,44 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
 
   Future<List<Map<String, dynamic>>> load() async {
     final userId = db.auth.currentUser!.id;
-    final rows = await db.from('user_cosmetics')
+    final results = await Future.wait([
+      db.from('user_cosmetics')
         .select('quantity,expires_at,cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
         .eq('user_id', userId)
-        .or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}');
-    final equipped = await db.from('user_equipped_cosmetics')
+        .or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}'),
+      db.from('user_equipped_cosmetics')
         .select('slot,cosmetic_id,is_active')
-        .eq('user_id', userId);
+        .eq('user_id', userId),
+      db.from('user_inventory')
+        .select('quantity,gift_catalog!user_inventory_gift_id_fkey(id,name,coin_price,diamond_reward,animation_key)')
+        .eq('user_id', userId),
+    ]);
+    final rows = results[0] as List;
+    final equipped = results[1] as List;
+    final gifts = results[2] as List;
     final active = <String, Map<String, dynamic>>{
       for (final item in equipped)
         item['slot'].toString(): Map<String, dynamic>.from(item),
     };
-    return List<Map<String, dynamic>>.from(rows).map((row) {
+    final items = List<Map<String, dynamic>>.from(rows).map((row) {
       final item = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map);
       item['quantity'] = row['quantity'];
       item['expires_at'] = row['expires_at'];
       item['equipped'] = active[item['slot']]?['cosmetic_id'] == item['id'] &&
           active[item['slot']]?['is_active'] == true;
+      item['isGift'] = false;
       return item;
     }).toList();
+    for (final row in gifts) {
+      final gift = Map<String, dynamic>.from(row['gift_catalog'] as Map);
+      gift['slot'] = 'gift';
+      gift['description'] = 'Presente recebido';
+      gift['quantity'] = row['quantity'];
+      gift['equipped'] = false;
+      gift['isGift'] = true;
+      items.add(gift);
+    }
+    return items;
   }
 
   Future<void> toggle(Map<String, dynamic> item) async {
@@ -124,6 +143,8 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
               preview = Nativa6AdminFrame(size: 116,
                 child: const CircleAvatar(radius: 31, backgroundColor: Color(0xFF171020),
                   child: Icon(Icons.shield_moon, size: 30, color: Color(0xFFE7D2FF))));
+            } else if (item['isGift'] == true) {
+              preview = const Icon(Icons.card_giftcard_rounded, size: 62, color: Color(0xFFFFC857));
             } else {
               preview = const Icon(Icons.auto_awesome, size: 48, color: _violet);
             }
@@ -146,12 +167,14 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                   const SizedBox(height: 5),
                   Text('Qtd. ${item['quantity']}', style: const TextStyle(color: Color(0xFFD7B7FF), fontSize: 10)),
                   const SizedBox(height: 5),
-                  SizedBox(height: 38, child: FilledButton.tonal(
-                    onPressed: busyId == item['id'].toString() ? null : () => toggle(item),
-                    child: busyId == item['id'].toString()
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(item['equipped'] == true ? 'Equipado' : 'Equipar', style: const TextStyle(fontSize: 11)),
-                  )),
+                  SizedBox(height: 38, child: item['isGift'] == true
+                    ? const OutlinedButton(onPressed: null, child: Text('Presente recebido', style: TextStyle(fontSize: 10)))
+                    : FilledButton.tonal(
+                      onPressed: busyId == item['id'].toString() ? null : () => toggle(item),
+                      child: busyId == item['id'].toString()
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(item['equipped'] == true ? 'Equipado' : 'Equipar', style: const TextStyle(fontSize: 11)),
+                    )),
                 ]),
               ),
             );
