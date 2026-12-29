@@ -228,7 +228,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
       const SizedBox(height: 4),
       TextField(controller: displayName, maxLength: 60, decoration: const InputDecoration(labelText: 'Nome de exibição')),
       TextField(controller: username, maxLength: 24, decoration: const InputDecoration(labelText: 'Nome de usuário')),
-      OutlinedButton.icon(onPressed: chooseDate, icon: const Icon(Icons.calendar_month), label: Text(dateText)),
+      OutlinedButton.icon(onPressed: null, icon: const Icon(Icons.calendar_month), label: Text(dateText)),
+      const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Data de nascimento e idade não podem ser alteradas após o cadastro.', style: TextStyle(color: Colors.white54, fontSize: 11))),
       DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender,
         decoration: const InputDecoration(labelText: 'Sexo'),
         items: const [
@@ -237,7 +238,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           DropdownMenuItem(value: 'Outro', child: Text('Outro')),
           DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar')),
         ], onChanged: (v) => setState(() => gender = v ?? '')),
-      TextField(controller: country, decoration: const InputDecoration(labelText: 'País')),
+      TextField(controller: country, readOnly: true, decoration: const InputDecoration(labelText: 'País', helperText: 'O país fica fixo após o cadastro.')),
       TextField(controller: city, decoration: const InputDecoration(labelText: 'Cidade')),
       TextField(controller: bio, maxLines: 3, maxLength: 500, decoration: const InputDecoration(labelText: 'Biografia')),
       TextField(controller: interests, decoration: const InputDecoration(labelText: 'Interesses separados por vírgula')),
