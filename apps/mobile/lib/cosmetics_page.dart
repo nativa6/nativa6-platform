@@ -469,12 +469,21 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         content: TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(id.text.trim())), child: const Text('Enviar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(id.text.trim())), child: const Text('Continuar')),
         ],
       ));
       if (publicId == null || publicId <= 0) return;
-      await db.rpc('grant_cosmetic_to_user', params: {
-        'p_cosmetic_id': item['id'], 'p_target_public_id': publicId,
+      final duration = await showDialog<String>(context: context, builder: (dialogContext) => SimpleDialog(
+        title: const Text('Validade do recurso'),
+        children: [
+          for (final option in const {'Permanente':'permanent','1 dia':'1','7 dias':'7','30 dias':'30'}.entries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialogContext, option.value), child: Text(option.key)),
+        ],
+      ));
+      if (duration == null) return;
+      final expiresAt = duration == 'permanent' ? null : DateTime.now().toUtc().add(Duration(days: int.parse(duration))).toIso8601String();
+      await db.rpc('admin_grant_cosmetic_with_expiry', params: {
+        'p_cosmetic_id': item['id'], 'p_target_public_id': publicId, 'p_expires_at': expiresAt,
       });
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Recurso enviado para a bolsa do usuário.')));
     } catch (e) {
@@ -482,9 +491,75 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     } finally { id.dispose(); }
   }
 
+  Future<void> moderateAccount() async {
+    final id = TextEditingController();
+    final reason = TextEditingController();
+    String action = 'account_ban';
+    String duration = '1';
+    try {
+      await showDialog<void>(context: context, builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Moderação de conta e publicações'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
+            DropdownButtonFormField<String>(initialValue: action, decoration: const InputDecoration(labelText: 'Ação'),
+              items: const [
+                DropdownMenuItem(value: 'account_ban', child: Text('Suspender conta')),
+                DropdownMenuItem(value: 'posting_restriction', child: Text('Impedir novas publicações')),
+                DropdownMenuItem(value: 'lift_account_ban', child: Text('Retirar suspensão')),
+                DropdownMenuItem(value: 'lift_posting_restriction', child: Text('Liberar publicações')),
+              ], onChanged: (v) => setDialogState(() => action = v ?? 'account_ban')),
+            if (!action.startsWith('lift_'))
+              DropdownButtonFormField<String>(initialValue: duration, decoration: const InputDecoration(labelText: 'Duração'),
+                items: const [
+                  DropdownMenuItem(value: '1', child: Text('24 horas')),
+                  DropdownMenuItem(value: '2', child: Text('2 dias')),
+                  DropdownMenuItem(value: '3', child: Text('3 dias')),
+                  DropdownMenuItem(value: 'custom', child: Text('Escolher data e hora')),
+                  DropdownMenuItem(value: 'permanent', child: Text('Permanente')),
+                ], onChanged: (v) => setDialogState(() => duration = v ?? '1')),
+            TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Motivo')),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            FilledButton(onPressed: () async {
+              final publicId = int.tryParse(id.text.trim());
+              if (publicId == null || publicId <= 0 || reason.text.trim().length < 3) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Informe ID e motivo válido.')));
+                return;
+              }
+              DateTime? expires;
+              if (!action.startsWith('lift_') && duration == 'custom') {
+                final day = await showDatePicker(context: dialogContext, initialDate: DateTime.now().add(const Duration(days: 1)), firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 3650)));
+                if (day == null || !dialogContext.mounted) return;
+                final time = await showTimePicker(context: dialogContext, initialTime: TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 1))));
+                if (time == null) return;
+                expires = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+              } else if (!action.startsWith('lift_') && duration != 'permanent') {
+                expires = DateTime.now().add(Duration(days: int.parse(duration)));
+              }
+              try {
+                await db.rpc('admin_set_user_moderation', params: {
+                  'p_target_public_id': publicId, 'p_action': action,
+                  'p_expires_at': expires?.toUtc().toIso8601String(),
+                  'p_permanent': duration == 'permanent',
+                  'p_reason': reason.text.trim(),
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Moderação aplicada e registrada.')));
+              } catch (e) {
+                if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Falha na moderação: $e')));
+              }
+            }, child: const Text('Aplicar')),
+          ],
+        ),
+      ));
+    } finally { id.dispose(); reason.dispose(); }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Gerenciar moedas e diamantes', onPressed: adjustUserWallet, icon: const Icon(Icons.account_balance_wallet_outlined)), IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
+    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Moderação de contas e publicações', onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined)), IconButton(tooltip: 'Gerenciar moedas e diamantes', onPressed: adjustUserWallet, icon: const Icon(Icons.account_balance_wallet_outlined)), IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? Center(child: Text(error!))
       : ListView(padding: const EdgeInsets.all(16), children: [
@@ -493,6 +568,8 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
           title: const Text('Administrador oficial'),
           subtitle: const Text('ID Nativa6: 1 • Única conta administrativa'),
         )),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined), label: const Text('Moderação de contas e publicações')),
         const SizedBox(height: 12),
         Text('Acessórios do aplicativo', style: Theme.of(context).textTheme.titleLarge),
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
