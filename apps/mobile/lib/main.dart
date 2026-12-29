@@ -810,12 +810,52 @@ class _RoomsPageState extends State<RoomsPage> {
   bool busy = false;
 
   Future<List<Map<String, dynamic>>> load() async {
-    final rows = await Supabase.instance.client.from('rooms')
+    final db = Supabase.instance.client;
+    final rows = await db.from('rooms')
       .select('id, name, description, cover_url, is_live, is_locked, profiles!rooms_owner_id_fkey(username)')
       .eq('is_archived', false)
       .neq('room_kind', 'personal')
       .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(rows);
+    final rooms = List<Map<String, dynamic>>.from(rows);
+    if (rooms.isEmpty) return rooms;
+    final ids = rooms.map((room) => room['id'].toString()).toList();
+    final activeMembers = await db.from('room_members')
+      .select('room_id').inFilter('room_id', ids).isFilter('left_at', null);
+    final counts = <String, int>{};
+    for (final member in List<Map<String, dynamic>>.from(activeMembers)) {
+      final id = member['room_id'].toString();
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    for (final room in rooms) {
+      room['active_count'] = counts[room['id'].toString()] ?? 0;
+    }
+    return rooms;
+  }
+
+  Future<void> showRoomCreation() async {
+    name.clear();
+    selectedCover = null;
+    final create = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('Criar sala pública'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, maxLength: 50, decoration: const InputDecoration(labelText: 'Nome da sala')),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await chooseRoomCover();
+              if (dialogContext.mounted) setDialogState(() {});
+            },
+            icon: const Icon(Icons.image_outlined),
+            label: Text(selectedCover?.name ?? 'Escolher capa'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Criar')),
+        ],
+      ),
+    ));
+    if (create == true && mounted) await createRoom();
   }
 
   Future<void> chooseRoomCover() async {
@@ -959,17 +999,31 @@ class _RoomsPageState extends State<RoomsPage> {
         return Center(child: Text('Erro ao carregar salas: ${snapshot.error}'));
       }
       final rooms = snapshot.data ?? [];
-      if (rooms.isEmpty) {
-        return const Center(child: Text('Ainda não há salas públicas ao vivo ou disponíveis.'));
-      }
       return RefreshIndicator(
         onRefresh: () async { setState(() {}); },
         child: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-          itemCount: rooms.length,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+          itemCount: rooms.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
-            final room = rooms[index];
+            if (index == 0) {
+              return Row(children: [
+                const Expanded(child: Text('Salas disponíveis', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                PopupMenuButton<String>(
+                  tooltip: 'Opções de salas',
+                  onSelected: (value) {
+                    if (value == 'create') showRoomCreation();
+                    if (value == 'personal') openPersonalVoiceRoom();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'create', child: Text('Criar sala pública')),
+                    PopupMenuItem(value: 'personal', child: Text('Abrir minha sala pessoal')),
+                  ],
+                ),
+              ]);
+            }
+            if (rooms.isEmpty) return const ListTile(title: Text('Ainda não há salas públicas disponíveis.'));
+            final room = rooms[index - 1];
             final owner = Map<String, dynamic>.from(room['profiles'] as Map? ?? {});
             final isLive = room['is_live'] == true;
             final cover = room['cover_url']?.toString() ?? '';
@@ -1012,6 +1066,10 @@ class _RoomsPageState extends State<RoomsPage> {
                           const SizedBox(width: 5),
                           const Text('AO VIVO', style: TextStyle(color: Color(0xFF9DE7B0), fontSize: 10, fontWeight: FontWeight.w800)),
                         ],
+                        const SizedBox(width: 8),
+                        const Icon(Icons.people_alt_outlined, size: 12, color: Colors.white54),
+                        const SizedBox(width: 3),
+                        Text('${room['active_count'] ?? 0}', style: const TextStyle(color: Colors.white54, fontSize: 10)),
                         if (owner['username'] != null) ...[
                           const SizedBox(width: 8),
                           Text('@${owner['username']}', style: const TextStyle(color: Colors.white54, fontSize: 10)),
