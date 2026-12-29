@@ -27,7 +27,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final userId = db.auth.currentUser!.id;
     final rows = await db.from('user_cosmetics')
-        .select('quantity, cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
+        .select('cosmetic_id,quantity,cosmetic_catalog(id,name,slot,description,asset_url,animation_key,metadata,is_active)')
         .eq('user_id', userId);
     final equipped = await db.from('user_equipped_cosmetics')
         .select('slot,cosmetic_id,is_active')
@@ -37,7 +37,18 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
         item['slot'].toString(): Map<String, dynamic>.from(item),
     };
     return List<Map<String, dynamic>>.from(rows).map((row) {
-      final item = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map);
+      final catalog = row['cosmetic_catalog'];
+      final item = catalog is Map
+          ? Map<String, dynamic>.from(catalog)
+          : <String, dynamic>{
+              'id': row['cosmetic_id'],
+              'name': 'Acessório indisponível',
+              'slot': 'unknown',
+              'description': 'Este item não está disponível no catálogo.',
+              'asset_url': null,
+              'animation_key': null,
+              'is_active': false,
+            };
       item['quantity'] = row['quantity'];
       item['equipped'] = active[item['slot']]?['cosmetic_id'] == item['id'] &&
           active[item['slot']]?['is_active'] == true;
@@ -142,12 +153,38 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
                     style: const TextStyle(color: Colors.white60, fontSize: 10)),
                   const SizedBox(height: 5),
                   Text('Qtd. ${item['quantity']}', style: const TextStyle(color: Color(0xFFD7B7FF), fontSize: 10)),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Icon(
+                        item['equipped'] == true ? Icons.check_circle : Icons.radio_button_unchecked,
+                        size: 14,
+                        color: item['equipped'] == true ? const Color(0xFFB78AFF) : Colors.white54,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          item['equipped'] == true ? 'Equipado' : 'Desequipado',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: item['equipped'] == true ? const Color(0xFFD7B7FF) : Colors.white70,
+                          ),
+                        ),
+                      ),
+                      if (item['is_active'] != true)
+                        const Text('Indisponível', style: TextStyle(fontSize: 9, color: Colors.orangeAccent)),
+                    ],
+                  ),
                   const SizedBox(height: 5),
                   SizedBox(height: 38, child: FilledButton.tonal(
-                    onPressed: busyId == item['id'].toString() ? null : () => toggle(item),
+                    onPressed: busyId == item['id'].toString() ||
+                            (item['is_active'] != true && item['equipped'] != true)
+                        ? null
+                        : () => toggle(item),
                     child: busyId == item['id'].toString()
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(item['equipped'] == true ? 'Equipado' : 'Equipar', style: const TextStyle(fontSize: 11)),
+                        : Text(item['equipped'] == true ? 'Desequipar' : 'Equipar', style: const TextStyle(fontSize: 11)),
                   )),
                 ]),
               ),
