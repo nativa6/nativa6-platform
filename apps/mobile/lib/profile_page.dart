@@ -190,7 +190,16 @@ class _ProfilePageState extends State<ProfilePage> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       if (bannerAssetUrl != null && bannerAssetUrl!.isNotEmpty)
         ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(bannerAssetUrl!, height: 150, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
-      Center(child: Column(children: [
+      Container(
+        margin: const EdgeInsets.only(bottom: 18),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF35204C), Color(0xFF171020), Color(0xFF100B17)]),
+          border: Border.all(color: const Color(0xFF9B6BFF).withOpacity(.34)),
+        ),
+        child: Center(child: Column(children: [
         Stack(alignment: Alignment.bottomRight, children: [
           if (adminFrameActive && (frameAnimationKey != 'admin_3d_frame_loop' || isOfficialAdmin))
             Nativa6CosmeticFrame(
@@ -211,9 +220,10 @@ class _ProfilePageState extends State<ProfilePage> {
         ]),
         Text(age == null ? 'Complete sua data de nascimento' : age.toString() + ' anos'),
       if (publicId != null) SelectableText('ID Nativa6: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
-        const Text('Sua data de nascimento não é exibida publicamente.'),
-      ])),
-      const SizedBox(height: 18),
+        const Text('Sua data de nascimento não é exibida publicamente.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+        ])),
+      ),
+      const SizedBox(height: 4),
       TextField(controller: displayName, maxLength: 60, decoration: const InputDecoration(labelText: 'Nome de exibição')),
       TextField(controller: username, maxLength: 24, decoration: const InputDecoration(labelText: 'Nome de usuário')),
       OutlinedButton.icon(onPressed: chooseDate, icon: const Icon(Icons.calendar_month), label: Text(dateText)),

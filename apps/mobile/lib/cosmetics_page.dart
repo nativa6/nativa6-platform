@@ -93,73 +93,67 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
         if (snapshot.hasError) return Center(child: Text('Erro ao carregar bolsa: ${snapshot.error}'));
         final items = snapshot.data ?? [];
         if (items.isEmpty) return const Center(child: Text('Sua bolsa está vazia.'));
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('ACESSÓRIOS', style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          for (final item in items)
-            Card(
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 22),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: MediaQuery.sizeOf(context).width >= 700 ? 3 : 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: .68,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            Widget preview;
+            if (item['asset_url'] != null && item['asset_url'].toString().trim().isNotEmpty) {
+              preview = item['slot'] == 'frame'
+                  ? Nativa6CosmeticFrame(
+                      size: 112,
+                      assetUrl: item['asset_url'].toString(),
+                      animationKey: item['animation_key']?.toString(),
+                      child: const CircleAvatar(radius: 31, backgroundColor: Color(0xFF21172E),
+                        child: Icon(Icons.person, size: 30, color: Colors.white70)),
+                    )
+                  : Image.network(item['asset_url'].toString(), height: 112, fit: BoxFit.contain,
+                      gaplessPlayback: true, filterQuality: FilterQuality.high,
+                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, size: 48, color: _violet));
+            } else if (item['animation_key'] == 'admin_3d_frame_loop') {
+              preview = Nativa6AdminFrame(size: 116,
+                child: const CircleAvatar(radius: 31, backgroundColor: Color(0xFF171020),
+                  child: Icon(Icons.shield_moon, size: 30, color: Color(0xFFE7D2FF))));
+            } else {
+              preview = const Icon(Icons.auto_awesome, size: 48, color: _violet);
+            }
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: const Color(0xFF171020),
+                border: Border.all(color: (item['equipped'] == true ? _violet : Colors.white)
+                    .withOpacity(item['equipped'] == true ? .55 : .08)),
+              ),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(11),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (item['asset_url'] != null &&
-                      item['asset_url'].toString().trim().isNotEmpty) ...[
-                    Center(
-                      child: item['slot'] == 'frame'
-                        ? Nativa6CosmeticFrame(
-                            size: 176,
-                            assetUrl: item['asset_url'].toString(),
-                            animationKey: item['animation_key']?.toString(),
-                            child: const CircleAvatar(
-                              radius: 43,
-                              backgroundColor: Color(0xFF21172E),
-                              child: Icon(Icons.person, size: 42, color: Colors.white70),
-                            ),
-                          )
-                        : Image.network(
-                            item['asset_url'].toString(),
-                            height: 180,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            filterQuality: FilterQuality.high,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.broken_image_outlined, size: 64, color: _violet,
-                            ),
-                          ),
-                    ),
-                  ] else if (item['animation_key'] == 'admin_3d_frame_loop') ...[
-                    Center(child: Nativa6AdminFrame(
-                      size: 180,
-                      child: Container(
-                        color: const Color(0xFF171020),
-                        alignment: Alignment.center,
-                        child: const Icon(Icons.shield_moon, size: 48, color: Color(0xFFE7D2FF)),
-                      ),
-                    )),
-                  ] else ...[
-                    const Icon(Icons.auto_awesome, size: 48, color: _violet),
-                  ],
-                  const SizedBox(height: 10),
-                  Text(item['name'].toString(), style: Theme.of(context).textTheme.titleMedium),
-                  Text(item['description']?.toString() ?? ''),
-                  if (item['slot'] == 'entry_effect') ...[
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Quando você entrar em uma sala de voz, a animação será exibida para os participantes com seu nome.',
-                      style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 12),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Text('Quantidade: ${item['quantity']}'),
-                  FilledButton.tonal(
+                  Expanded(child: Center(child: preview)),
+                  const SizedBox(height: 5),
+                  Text(item['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  Text(item['description']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                  const SizedBox(height: 5),
+                  Text('Qtd. ${item['quantity']}', style: const TextStyle(color: Color(0xFFD7B7FF), fontSize: 10)),
+                  const SizedBox(height: 5),
+                  SizedBox(height: 38, child: FilledButton.tonal(
                     onPressed: busyId == item['id'].toString() ? null : () => toggle(item),
                     child: busyId == item['id'].toString()
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(item['equipped'] == true ? 'Desativar' : 'Ativar'),
-                  ),
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(item['equipped'] == true ? 'Equipado' : 'Equipar', style: const TextStyle(fontSize: 11)),
+                  )),
                 ]),
               ),
-            ),
-        ]);
+            );
+          },
+        );
       },
     ),
   );
