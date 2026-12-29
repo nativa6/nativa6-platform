@@ -8,6 +8,7 @@ import 'cosmetic_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
 import 'gift_shop_page.dart';
+import 'account_pages.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -258,6 +259,27 @@ class _EditProfilePageState extends State<EditProfilePage> {
         subtitle: const Text('Molduras, efeitos de entrada e acessórios'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CosmeticsBagPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Carteira'),
+        subtitle: const Text('Saldo de moedas, diamantes e movimentações'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6WalletPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.diamond_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Renda'),
+        subtitle: const Text('Diamantes recebidos e histórico de ganhos'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6EarningsPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.policy_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Políticas'),
+        subtitle: const Text('Regras, privacidade e medidas de moderação'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6PoliciesPage())),
       )),
       if (isOfficialAdmin)
         Card(child: ListTile(
