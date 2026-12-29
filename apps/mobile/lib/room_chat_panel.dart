@@ -91,6 +91,33 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
     }
   }
 
+  Future<void> showQuickEmojis() async {
+    const emojis = ['🎲', '😘', '🤗', '💜', '🥰', '😂', '🔥', '👏', '❤️'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _roomPanel,
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Wrap(spacing: 18, runSpacing: 16, children: emojis.map((emoji) =>
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.pop(sheetContext, emoji),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: .7, end: 1),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Padding(padding: const EdgeInsets.all(5), child: Text(emoji, style: const TextStyle(fontSize: 34))),
+            ),
+          ),
+        ).toList()),
+      )),
+    );
+    if (selected == null || !mounted) return;
+    controller.text = selected;
+    await sendMessage();
+  }
+
   Future<void> openGifts() async {
     try {
       final results = await Future.wait<dynamic>([
@@ -256,6 +283,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
         padding: EdgeInsets.fromLTRB(10, 8, 10, MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 12),
         decoration: const BoxDecoration(color: Color(0xFF100A19), border: Border(top: BorderSide(color: Color(0x332F2140)))),
         child: Row(children: [
+          IconButton(tooltip: 'Emojis e reações', onPressed: showQuickEmojis, icon: const Icon(Icons.emoji_emotions_outlined, color: Color(0xFFD7B7FF))),
           IconButton(
             tooltip: 'Enviar presente',
             onPressed: openGifts,
