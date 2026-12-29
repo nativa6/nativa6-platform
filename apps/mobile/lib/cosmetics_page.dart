@@ -531,6 +531,59 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     } finally { id.dispose(); }
   }
 
+  Future<void> grantGiftToUser() async {
+    final id = TextEditingController();
+    final quantity = TextEditingController(text: '1');
+    try {
+      final gifts = await db.from('gift_catalog')
+        .select('id,name,coin_price,diamond_reward').eq('is_active', true).order('coin_price');
+      if (!mounted) return;
+      if (gifts.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não há presentes ativos no catálogo.')));
+        return;
+      }
+      String selectedGift = gifts.first['id'].toString();
+      final result = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Enviar presente para um usuário'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
+            DropdownButtonFormField<String>(
+              initialValue: selectedGift,
+              decoration: const InputDecoration(labelText: 'Presente'),
+              items: gifts.map((gift) => DropdownMenuItem(
+                value: gift['id'].toString(),
+                child: Text('${gift['name']} • ${gift['coin_price']} moedas'),
+              )).toList(),
+              onChanged: (value) => setDialogState(() => selectedGift = value ?? selectedGift),
+            ),
+            TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantidade (1 a 100)')),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Enviar')),
+          ],
+        ),
+      ));
+      if (result != true || !mounted) return;
+      final publicId = int.tryParse(id.text.trim());
+      final amount = int.tryParse(quantity.text.trim());
+      if (publicId == null || publicId <= 0 || amount == null || amount < 1 || amount > 100) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe ID e quantidade válidos.')));
+        return;
+      }
+      await db.rpc('admin_grant_virtual_gift', params: {
+        'p_target_public_id': publicId, 'p_gift_id': selectedGift, 'p_quantity': amount,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Presente enviado para a bolsa do usuário.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao enviar presente: $e')));
+    } finally {
+      id.dispose();
+      quantity.dispose();
+    }
+  }
+
   Future<void> showAuditLog() async {
     try {
       final rows = await db.from('admin_audit_log')
@@ -657,7 +710,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Moderação de contas e publicações', onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined)), IconButton(tooltip: 'Gerenciar moedas e diamantes', onPressed: adjustUserWallet, icon: const Icon(Icons.account_balance_wallet_outlined)), IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
+    appBar: AppBar(title: const Text('Painel administrativo'), actions: [IconButton(tooltip: 'Enviar presente', onPressed: grantGiftToUser, icon: const Icon(Icons.card_giftcard)), IconButton(tooltip: 'Moderação de contas e publicações', onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined)), IconButton(tooltip: 'Gerenciar moedas e diamantes', onPressed: adjustUserWallet, icon: const Icon(Icons.account_balance_wallet_outlined)), IconButton(tooltip: 'Publicar recurso', onPressed: publishNewCosmetic, icon: const Icon(Icons.add_photo_alternate_outlined))]),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? Center(child: Text(error!))
       : ListView(padding: const EdgeInsets.all(16), children: [
@@ -669,6 +722,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.tonalIcon(onPressed: moderateAccount, icon: const Icon(Icons.gavel_outlined), label: const Text('Moderação')),
+          OutlinedButton.icon(onPressed: grantGiftToUser, icon: const Icon(Icons.card_giftcard), label: const Text('Enviar presente')),
           OutlinedButton.icon(onPressed: showReports, icon: const Icon(Icons.flag_outlined), label: const Text('Denúncias')),
           OutlinedButton.icon(onPressed: showAuditLog, icon: const Icon(Icons.history), label: const Text('Auditoria')),
         ]),
