@@ -835,6 +835,8 @@ class _RoomsPageState extends State<RoomsPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('rooms')
       .select('id, name, description, cover_url, is_live, is_locked, profiles!rooms_owner_id_fkey(username)')
+      .eq('is_archived', false)
+      .neq('room_kind', 'personal')
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
@@ -970,147 +972,90 @@ class _RoomsPageState extends State<RoomsPage> {
   void dispose() { name.dispose(); super.dispose(); }
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF512080), Color(0xFF21122F), Color(0xFF120D1A)],
-          ),
-          border: Border.all(color: const Color(0xFFB77BFF).withOpacity(.38)),
-        ),
-        child: Row(children: [
-          const Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Entre na resenha', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-              SizedBox(height: 5),
-              Text('Encontre pessoas, converse ao vivo e crie sua própria sala.', style: TextStyle(color: Colors.white70, fontSize: 12)),
-            ],
-          )),
-          const SizedBox(width: 10),
-          IconButton.filled(
-            tooltip: 'Abrir minha sala',
-            onPressed: openPersonalVoiceRoom,
-            style: IconButton.styleFrom(backgroundColor: const Color(0xFF9B45F2), minimumSize: const Size(52, 52)),
-            icon: const Icon(Icons.mic_rounded, size: 25),
-          ),
-        ]),
-      ),
-    ),
-    Padding(
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
-      child: Row(children: [
-        const Expanded(child: Text('Criar uma sala', style: TextStyle(fontWeight: FontWeight.w800))),
-        IconButton(tooltip: 'Adicionar capa', onPressed: busy ? null : chooseRoomCover,
-          icon: const Icon(Icons.add_photo_alternate_outlined, color: Color(0xFFD7B7FF))),
-        FilledButton.tonalIcon(
-          onPressed: busy ? null : createRoom,
-          icon: busy ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_rounded),
-          label: const Text('Criar'),
-        ),
-      ]),
-    ),
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: TextField(controller: name, decoration: const InputDecoration(
-        hintText: 'Nome da sua nova sala', prefixIcon: Icon(Icons.graphic_eq_rounded))),
-    ),
-    if (selectedCover != null)
-      ListTile(dense: true, leading: const Icon(Icons.image_outlined),
-        title: Text(selectedCover!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: IconButton(onPressed: () => setState(() => selectedCover = null), icon: const Icon(Icons.close))),
-    const Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Align(alignment: Alignment.centerLeft,
-        child: Text('Salas disponíveis', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-    ),
-    Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
-      future: load(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) return Center(child: Text('Erro ao carregar salas: ${snapshot.error}'));
-        final rooms = snapshot.data ?? [];
-        if (rooms.isEmpty) return const Center(child: Text('Ainda não há salas. Crie a primeira e convide seus amigos.'));
-        return RefreshIndicator(
-          onRefresh: () async { setState(() {}); },
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
-            itemCount: rooms.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final room = rooms[index];
-              final owner = Map<String, dynamic>.from(room['profiles'] as Map? ?? {});
-              final isLive = room['is_live'] == true;
-              final cover = room['cover_url']?.toString() ?? '';
-              return Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  color: const Color(0xFF171020),
-                  border: Border.all(color: isLive ? const Color(0xFF9B6BFF).withOpacity(.55) : Colors.white.withOpacity(.07)),
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: load(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError) {
+        return Center(child: Text('Erro ao carregar salas: ${snapshot.error}'));
+      }
+      final rooms = snapshot.data ?? [];
+      if (rooms.isEmpty) {
+        return const Center(child: Text('Ainda não há salas públicas ao vivo ou disponíveis.'));
+      }
+      return RefreshIndicator(
+        onRefresh: () async { setState(() {}); },
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+          itemCount: rooms.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final room = rooms[index];
+            final owner = Map<String, dynamic>.from(room['profiles'] as Map? ?? {});
+            final isLive = room['is_live'] == true;
+            final cover = room['cover_url']?.toString() ?? '';
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                color: const Color(0xFF171020),
+                border: Border.all(
+                  color: isLive ? const Color(0xFF9B6BFF).withOpacity(.55) : Colors.white.withOpacity(.07),
                 ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => enterRoom(room, openVoice: true),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(children: [
-                      Container(
-                        width: 66, height: 66,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: const Color(0xFF2B1B3B),
-                          image: cover.isEmpty ? null : DecorationImage(image: NetworkImage(cover), fit: BoxFit.cover),
-                        ),
-                        child: cover.isEmpty ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFD7B7FF), size: 30) : null,
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => enterRoom(room, openVoice: true),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    Container(
+                      width: 66, height: 66,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: const Color(0xFF2B1B3B),
+                        image: cover.isEmpty ? null : DecorationImage(image: NetworkImage(cover), fit: BoxFit.cover),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(room['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                        const SizedBox(height: 4),
-                        Text(room['description']?.toString().isNotEmpty == true ? room['description'].toString() : 'Sala de voz do Nativa6',
-                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                        const SizedBox(height: 6),
-                        Row(children: [
-                          if (isLive) ...[
-                            const Icon(Icons.circle, color: Colors.greenAccent, size: 8),
-                            const SizedBox(width: 5),
-                            const Text('AO VIVO', style: TextStyle(color: Color(0xFF9DE7B0), fontSize: 10, fontWeight: FontWeight.w800)),
-                            const SizedBox(width: 8),
-                          ],
-                          if (room['is_locked'] == true) const Icon(Icons.lock_outline, size: 12, color: Colors.white54),
-                          if (owner['username'] != null) ...[
-                            const SizedBox(width: 5),
-                            Text('@${owner['username']}', style: const TextStyle(color: Colors.white54, fontSize: 10)),
-                          ],
-                        ]),
-                      ])),
-                      const SizedBox(width: 4),
-                      Column(children: [
-                        IconButton(tooltip: 'Abrir chat da sala', visualDensity: VisualDensity.compact,
-                          onPressed: () => enterRoom(room, openVoice: false), icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20)),
-                        IconButton.filled(tooltip: 'Entrar na sala de voz', visualDensity: VisualDensity.compact,
-                          onPressed: () => enterRoom(room, openVoice: true),
-                          style: IconButton.styleFrom(backgroundColor: const Color(0xFF7B36C8)),
-                          icon: const Icon(Icons.headphones_rounded, size: 19)),
+                      child: cover.isEmpty ? const Icon(Icons.graphic_eq_rounded, color: Color(0xFFD7B7FF), size: 30) : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(room['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      const SizedBox(height: 5),
+                      Text(room['description']?.toString().isNotEmpty == true
+                        ? room['description'].toString() : 'Sala de voz do Nativa6',
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        if (isLive) ...[
+                          const Icon(Icons.circle, color: Colors.greenAccent, size: 8),
+                          const SizedBox(width: 5),
+                          const Text('AO VIVO', style: TextStyle(color: Color(0xFF9DE7B0), fontSize: 10, fontWeight: FontWeight.w800)),
+                        ],
+                        if (owner['username'] != null) ...[
+                          const SizedBox(width: 8),
+                          Text('@${owner['username']}', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                        ],
                       ]),
-                    ]),
-                  ),
+                    ])),
+                    IconButton.filled(
+                      tooltip: 'Entrar na sala',
+                      onPressed: () => enterRoom(room, openVoice: true),
+                      style: IconButton.styleFrom(backgroundColor: const Color(0xFF7B36C8)),
+                      icon: const Icon(Icons.headphones_rounded, size: 19),
+                    ),
+                  ]),
                 ),
-              );
-            },
-          ),
-        );
-      },
-    )),
-  ]);
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
 }
 
 class RoomChatPage extends StatefulWidget {
