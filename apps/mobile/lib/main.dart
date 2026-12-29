@@ -559,19 +559,10 @@ class _FeedPageState extends State<FeedPage> {
     final db = Supabase.instance.client;
     final userId = db.auth.currentUser?.id;
     if (userId == null) return <Map<String, dynamic>>[];
-    final own = await db.from('profile_details')
-        .select('gender').eq('user_id', userId).maybeSingle();
-    final gender = own?['gender']?.toString();
-    final opposite = gender == 'Feminino'
-        ? 'Masculino'
-        : gender == 'Masculino'
-            ? 'Feminino'
-            : null;
-    if (opposite == null) return <Map<String, dynamic>>[];
-    final matches = await db.from('profile_details')
-        .select('user_id').eq('gender', opposite);
-    final ids = List<Map<String, dynamic>>.from(matches)
-        .map((row) => row['user_id'].toString()).where((id) => id != userId).toList();
+    // Usa o mesmo filtro seguro da Descoberta, aplicado pelo banco.
+    final discovered = await db.rpc('discover_profiles', params: {'p_query': ''});
+    final ids = List<Map<String, dynamic>>.from(discovered)
+        .map((row) => row['id'].toString()).toList();
     if (ids.isEmpty) return <Map<String, dynamic>>[];
     final rows = await db.from('posts')
       .select('id, author_id, content, media_url, created_at, post_likes(count), profiles!posts_author_id_fkey(id, username, display_name, avatar_url, public_id)')
