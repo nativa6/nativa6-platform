@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/mobile/**"
+      - "scripts/**"
       - ".github/workflows/android-test.yml"
   workflow_dispatch:
 
