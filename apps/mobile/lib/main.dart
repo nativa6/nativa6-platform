@@ -880,7 +880,7 @@ class _RoomsPageState extends State<RoomsPage> {
               leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(request['cover_url'].toString(), width: 66, height: 58, fit: BoxFit.cover)),
               title: Text((request['rooms'] as Map?)?['name']?.toString() ?? 'Sala'),
               subtitle: Text('Solicitada por @${(request['profiles'] as Map?)?['username'] ?? 'usuário'} • ${request['media_type']}'),
-              trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+              trailing: Wrap(children: [
                 IconButton(tooltip: 'Aprovar capa', onPressed: () => _reviewCover(request['id'].toString(), true), icon: const Icon(Icons.check_circle_outline, color: Colors.greenAccent)),
                 IconButton(tooltip: 'Recusar capa', onPressed: () => _reviewCover(request['id'].toString(), false), icon: const Icon(Icons.cancel_outlined, color: Colors.redAccent)),
               ]),
