@@ -28,7 +28,7 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> incomingRequests() async {
     final rows = await _db
         .from('friend_requests')
-        .select('id,sender_id,created_at,profiles!friend_requests_sender_id_fkey(username,display_name,avatar_url)')
+        .select('id,sender_id,created_at,profiles!friend_requests_sender_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('receiver_id', userId)
         .eq('status', 'pending')
         .order('created_at', ascending: false);
@@ -48,7 +48,7 @@ class Nativa6SocialService {
   Future<List<Map<String, dynamic>>> friends() async {
     final rows = await _db
         .from('friendships')
-        .select('friend_id,created_at,profiles!friendships_friend_id_fkey(id,username,display_name,avatar_url)')
+        .select('friend_id,created_at,profiles!friendships_friend_id_fkey(id,public_id,username,display_name,avatar_url)')
         .eq('user_id', userId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
