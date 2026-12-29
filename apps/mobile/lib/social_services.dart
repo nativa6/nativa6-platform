@@ -8,53 +8,16 @@ class Nativa6SocialService {
   final SupabaseClient _db;
   String get userId => _db.auth.currentUser!.id;
 
-  Future<List<String>> oppositeGenderUserIds() async {
-    final own = await _db.from('profile_details')
-        .select('gender')
-        .eq('user_id', userId)
-        .maybeSingle();
-    final gender = own?['gender']?.toString();
-    final opposite = gender == 'Feminino'
-        ? 'Masculino'
-        : gender == 'Masculino'
-            ? 'Feminino'
-            : null;
-    if (opposite == null) return <String>[];
-    final matches = await _db.from('profile_details')
-        .select('user_id')
-        .eq('gender', opposite);
-    return List<Map<String, dynamic>>.from(matches)
-        .map((row) => row['user_id'].toString())
-        .where((id) => id != userId)
-        .toList();
-  }
-
+  /// O RPC aplica o filtro de gênero oposto e as regras de visibilidade no servidor.
+  /// Evita consultar profile_details de outras pessoas diretamente pelo cliente.
   Future<List<Map<String, dynamic>>> discover({
     String query = '',
     int limit = 30,
   }) async {
-    final term = query.trim();
-    final oppositeIds = await oppositeGenderUserIds();
-    if (oppositeIds.isEmpty) return <Map<String, dynamic>>[];
-
-    var request = _db
-        .from('profiles')
-        .select('id,public_id,username,display_name,avatar_url,bio,country')
-        .eq('is_active', true)
-        .neq('id', userId)
-        .inFilter('id', oppositeIds);
-    final publicId = int.tryParse(term);
-    if (publicId != null) {
-      request = request.eq('public_id', publicId);
-    } else if (term.isNotEmpty) {
-      request = request.or(
-        'username.ilike.%$term%,display_name.ilike.%$term%',
-      );
-    }
-    final rows = await request
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    final rows = await _db.rpc('discover_profiles', params: {
+      'p_query': query.trim(),
+    });
+    return List<Map<String, dynamic>>.from(rows).take(limit).toList();
   }
 
   Future<void> sendFriendRequest(String receiverId) async {
