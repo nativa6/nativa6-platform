@@ -196,9 +196,67 @@ class NotificationsTab extends StatefulWidget {
 class _NotificationsTabState extends State<NotificationsTab>{
  late Future<List<Map<String,dynamic>>> future;
  @override void initState(){super.initState();future=widget.service.notifications();}
- @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return Center(child:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const Center(child:Text('Nenhuma notificação.'));return ListView(children:rows.map((n)=>ListTile(leading:Icon(n['is_read']==true?Icons.notifications_none:Icons.notifications_active),title:Text(n['title'].toString()),subtitle:Text(n['body'].toString()),onTap:()async{await widget.service.markNotificationRead(n['id'].toString());setState(()=>future=widget.service.notifications());})).toList());});
+ Future<void> reload() async {
+   setState(()=>future=widget.service.notifications());
+   await future;
+ }
+ Future<void> markAllRead(List<Map<String,dynamic>> rows) async {
+   final unread=rows.where((n)=>n['is_read']!=true).toList();
+   if(unread.isEmpty)return;
+   try {
+     await widget.service.markAllNotificationsRead();
+     if(mounted)setState(()=>future=widget.service.notifications());
+   } catch(e) {
+     if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+       SnackBar(content:Text('Não foi possível marcar os avisos: $e')),
+     );
+   }
+ }
+ @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(
+   future:future,
+   builder:(c,s){
+     if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+     if(s.hasError)return Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+       Text('Erro ao carregar avisos: ${s.error}'),
+       const SizedBox(height:8),
+       OutlinedButton.icon(onPressed:()=>setState(()=>future=widget.service.notifications()),icon:const Icon(Icons.refresh),label:const Text('Tentar novamente')),
+     ]));
+     final rows=s.data??[];
+     final unread=rows.where((n)=>n['is_read']!=true).length;
+     return RefreshIndicator(onRefresh:reload,child:rows.isEmpty
+       ? ListView(children:const [SizedBox(height:100),Center(child:Text('Nenhum aviso por enquanto.'))])
+       : ListView(padding:const EdgeInsets.symmetric(vertical:8),children:[
+         Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
+           Expanded(child:Text(unread==0?'Todos os avisos foram lidos':'$unread aviso(s) não lido(s)',style:Theme.of(context).textTheme.titleSmall)),
+           TextButton.icon(
+             onPressed:unread==0?null:()=>markAllRead(rows),
+             icon:const Icon(Icons.done_all),
+             label:const Text('Marcar todos como lidos'),
+           ),
+         ])),
+         ...rows.map((n)=>ListTile(
+           leading:CircleAvatar(
+             backgroundColor:n['is_read']==true?Theme.of(context).colorScheme.surfaceContainerHighest:Theme.of(context).colorScheme.primaryContainer,
+             child:Icon(n['is_read']==true?Icons.notifications_none:Icons.notifications_active),
+           ),
+           title:Text(n['title']?.toString()??'Aviso',style:TextStyle(fontWeight:n['is_read']==true?FontWeight.normal:FontWeight.bold)),
+           subtitle:Text(n['body']?.toString()??''),
+           trailing:n['is_read']==true?null:const Icon(Icons.circle,size:9),
+           onTap:()async{
+             if(n['is_read']==true)return;
+             try {
+               await widget.service.markNotificationRead(n['id'].toString());
+               if(mounted)setState(()=>future=widget.service.notifications());
+             } catch(e) {
+               if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível atualizar o aviso: $e')));
+             }
+           },
+         )),
+       ]),
+     );
+   },
+ );
 }
-
 class WalletTab extends StatefulWidget {
  const WalletTab({super.key,required this.service});final Nativa6SocialService service;
  @override State<WalletTab> createState()=>_WalletTabState();

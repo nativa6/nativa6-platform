@@ -171,6 +171,14 @@ class Nativa6SocialService {
         .eq('user_id', userId);
   }
 
+  Future<void> markAllNotificationsRead() async {
+    await _db
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('user_id', userId)
+        .eq('is_read', false);
+  }
+
   Future<Map<String, dynamic>> wallet() async {
     return await _db
         .from('wallets')
