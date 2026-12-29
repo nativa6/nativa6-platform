@@ -66,6 +66,51 @@ class _GiftShopPageState extends State<GiftShopPage> {
     return const Color(0xFFD7B7FF);
   }
 
+  Future<void> showGiftCelebration(Map<String, dynamic> gift) async {
+    if (!mounted) return;
+    final asset = gift['asset_url']?.toString() ?? '';
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Fechar animação do presente',
+      barrierColor: Colors.black.withOpacity(.78),
+      transitionDuration: const Duration(milliseconds: 420),
+      pageBuilder: (dialogContext, _, _) => SafeArea(child: Material(
+        color: Colors.transparent,
+        child: Stack(children: [
+          Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: .35, end: 1),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Container(
+                width: 260, height: 260,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(32),
+                  gradient: const RadialGradient(colors: [Color(0xFF563078), Color(0xFF160D22)]),
+                  border: Border.all(color: const Color(0xFFD7B7FF), width: 1.5),
+                  boxShadow: [BoxShadow(color: const Color(0xFF9B6BFF).withOpacity(.55), blurRadius: 40, spreadRadius: 8)],
+                ),
+                child: asset.isEmpty
+                  ? const Icon(Icons.card_giftcard_rounded, size: 110, color: Color(0xFFFFD36B))
+                  : ClipRRect(borderRadius: BorderRadius.circular(30), child: Image.network(asset, fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(Icons.card_giftcard_rounded, size: 110, color: Color(0xFFFFD36B)))),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(gift['name']?.toString() ?? 'Presente', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white)),
+            Text('Presente enviado • x$quantity', style: const TextStyle(color: Color(0xFFE4CFFF), fontSize: 14)),
+          ])),
+          Positioned(top: 12, right: 12, child: IconButton.filledTonal(
+            onPressed: () => Navigator.pop(dialogContext),
+            icon: const Icon(Icons.close),
+          )),
+        ]),
+      )),
+    );
+  }
+
   Future<void> send(Map<String, dynamic> gift) async {
     if (widget.receiverId == db.auth.currentUser?.id) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -86,9 +131,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
       await db.rpc(function, params: params);
       if (!mounted) return;
       setState(reload);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Presente enviado para ${widget.receiverName}!')),
-      );
+      await showGiftCelebration(gift);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
