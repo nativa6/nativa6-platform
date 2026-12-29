@@ -103,7 +103,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           final equipped = profile['user_equipped_cosmetics'];
           if (equipped is List) {
             for (final raw in equipped) {
-              if (raw is! Map || raw['is_active'] != true || raw['slot'] != 'entry_effect') continue;
+              if (raw is! Map || raw['is_active'] != true || !['entry_effect', 'room_effect'].contains(raw['slot'])) continue;
               final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
               if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
               final catalog = Map<String, dynamic>.from(raw['cosmetic_catalog'] as Map? ?? {});
@@ -695,7 +695,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
         if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
         if (raw['slot'] == 'frame') frame = Map<String, dynamic>.from(raw);
-        if (raw['slot'] == 'entry_effect') entryEffect = Map<String, dynamic>.from(raw);
+        if (raw['slot'] == 'entry_effect' || raw['slot'] == 'room_effect') entryEffect = Map<String, dynamic>.from(raw);
       }
     }
 
