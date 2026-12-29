@@ -631,6 +631,17 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
           title: const Text('Administrador oficial'),
           subtitle: const Text('ID: 1 • Única conta administrativa'),
         )),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFFFC857)),
+            title: const Text('Gerenciar saldo de usuários'),
+            subtitle: const Text('Depositar ou remover moedas e diamantes pelo ID'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const Nativa6AdminWalletPage(),
+            )),
+          ),
+        ),
         const SizedBox(height: 12),
         Text('Acessórios do aplicativo', style: Theme.of(context).textTheme.titleLarge),
         const Text('Ative ou desative itens do catálogo. A permissão é validada pelo Supabase.'),
@@ -685,5 +696,240 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
             ),
           ),
       ]),
+  );
+}
+
+
+class Nativa6AdminWalletPage extends StatefulWidget {
+  const Nativa6AdminWalletPage({super.key});
+  @override
+  State<Nativa6AdminWalletPage> createState() => _Nativa6AdminWalletPageState();
+}
+
+class _Nativa6AdminWalletPageState extends State<Nativa6AdminWalletPage> {
+  final db = Supabase.instance.client;
+  final idController = TextEditingController();
+  final amountController = TextEditingController();
+  final reasonController = TextEditingController();
+  bool loading = false;
+  bool applying = false;
+  String operation = 'credit';
+  String currency = 'coins';
+  Map<String, dynamic>? target;
+  String? error;
+
+  @override
+  void dispose() {
+    idController.dispose();
+    amountController.dispose();
+    reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> findUser() async {
+    final id = int.tryParse(idController.text.trim());
+    if (id == null || id <= 0) {
+      setState(() { target = null; error = 'Digite um ID numérico válido.'; });
+      return;
+    }
+    setState(() { loading = true; target = null; error = null; });
+    try {
+      final profile = await db.from('profiles')
+          .select('id,public_id,username,display_name')
+          .eq('public_id', id).eq('is_active', true).maybeSingle();
+      if (profile == null) throw Exception('Não existe uma conta ativa com esse ID.');
+      final wallet = await db.from('wallets')
+          .select('balance,diamonds').eq('user_id', profile['id']).maybeSingle();
+      if (!mounted) return;
+      setState(() {
+        target = {
+          ...Map<String, dynamic>.from(profile),
+          'balance': wallet?['balance'] ?? 0,
+          'diamonds': wallet?['diamonds'] ?? 0,
+        };
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> applyAdjustment() async {
+    final amount = int.tryParse(amountController.text.trim());
+    if (target == null) {
+      setState(() => error = 'Primeiro localize uma conta pelo ID.');
+      return;
+    }
+    if (amount == null || amount <= 0 || amount > 1000000000) {
+      setState(() => error = 'Informe uma quantidade entre 1 e 1.000.000.000.');
+      return;
+    }
+    if (reasonController.text.trim().isEmpty) {
+      setState(() => error = 'Informe o motivo da alteração.');
+      return;
+    }
+    final id = target!['public_id'];
+    final label = operation == 'credit' ? 'depositar' : 'remover';
+    final currencyLabel = currency == 'coins' ? 'moedas' : 'diamantes';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirmar alteração de saldo'),
+        content: Text('Deseja ' + label + ' ' + amount.toString() + ' ' + currencyLabel + ' da conta ID ' + id.toString() + '? Esta ação ficará registrada no histórico administrativo.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirmar')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() { applying = true; error = null; });
+    try {
+      final result = await db.rpc('admin_adjust_wallet', params: {
+        'p_target_public_id': id,
+        'p_amount': amount,
+        'p_operation': operation,
+        'p_currency': currency,
+        'p_description': reasonController.text.trim(),
+      });
+      if (!mounted) return;
+      final data = Map<String, dynamic>.from(result as Map);
+      setState(() {
+        target = {
+          ...target!,
+          'balance': data['coins_balance'],
+          'diamonds': data['diamonds_balance'],
+        };
+        amountController.clear();
+        reasonController.clear();
+      });
+      final current = currency == 'coins' ? data['coins_balance'] : data['diamonds_balance'];
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saldo atualizado. Novo saldo: ' + current.toString() + '.')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => error = 'Não foi possível alterar o saldo: ' + e.toString());
+    } finally {
+      if (mounted) setState(() => applying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Saldo dos usuários')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Localize a conta pelo ID público para consultar e ajustar a carteira.'),
+        const SizedBox(height: 12),
+        TextField(
+          controller: idController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'ID do usuário',
+            prefixIcon: Icon(Icons.person_search_outlined),
+          ),
+          onSubmitted: (_) => findUser(),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: loading ? null : findUser,
+          icon: loading
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.search),
+          label: const Text('Buscar usuário'),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 10),
+          Text(error!, style: const TextStyle(color: Colors.redAccent)),
+        ],
+        if (target != null) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    target!['display_name']?.toString().isNotEmpty == true
+                        ? target!['display_name'].toString()
+                        : '@' + target!['username'].toString(),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text('ID: ' + target!['public_id'].toString() + ' • @' + target!['username'].toString()),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(child: _balanceTile('Moedas', target!['balance'], Icons.monetization_on_outlined)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _balanceTile('Diamantes', target!['diamonds'], Icons.diamond_outlined)),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            initialValue: operation,
+            decoration: const InputDecoration(labelText: 'Ação'),
+            items: const [
+              DropdownMenuItem(value: 'credit', child: Text('Depositar saldo')),
+              DropdownMenuItem(value: 'debit', child: Text('Remover saldo')),
+            ],
+            onChanged: applying ? null : (value) => setState(() => operation = value ?? 'credit'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: currency,
+            decoration: const InputDecoration(labelText: 'Tipo de saldo'),
+            items: const [
+              DropdownMenuItem(value: 'coins', child: Text('Moedas')),
+              DropdownMenuItem(value: 'diamonds', child: Text('Diamantes')),
+            ],
+            onChanged: applying ? null : (value) => setState(() => currency = value ?? 'coins'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: amountController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Quantidade', prefixIcon: Icon(Icons.numbers)),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: reasonController,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Motivo do ajuste'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: applying ? null : applyAdjustment,
+            icon: applying
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(operation == 'credit' ? Icons.add_circle_outline : Icons.remove_circle_outline),
+            label: Text(operation == 'credit' ? 'Depositar saldo' : 'Remover saldo'),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _balanceTile(String label, dynamic value, IconData icon) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFF21182D),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFF9B6BFF).withOpacity(.25)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: const Color(0xFFFFC857)),
+        const SizedBox(height: 6),
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        Text((value ?? 0).toString(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      ],
+    ),
   );
 }
