@@ -8,6 +8,7 @@ import 'cosmetic_frame.dart';
 import 'profile_page.dart';
 import 'room_games_panel.dart';
 import 'room_chat_panel.dart';
+import 'gift_shop_page.dart';
 
 const _violet = Color(0xFF9B6BFF);
 const _deep = Color(0xFF100A19);
@@ -428,14 +429,18 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           decoration: const BoxDecoration(color: Color(0xFF171020), border: Border(top: BorderSide(color: Color(0x332F2140)))),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-            _control(Icons.people_outline, 'Seguidores', showFollowers),
-            _control(Icons.chat_bubble_outline, 'Chat', showRoomChat),
-            _control(microphoneMuted ? Icons.mic_off : Icons.mic, microphoneMuted ? 'Ativar mic' : 'Silenciar', toggleMicrophone, primary: true),
-            _control(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled, 'Áudio', toggleSpeaker),
-            _control(Icons.more_horiz, 'Mais', openMoreMenu),
-            IconButton.filled(onPressed: leave, style: IconButton.styleFrom(backgroundColor: Colors.redAccent), icon: const Icon(Icons.call_end)),
-          ]),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              _control(Icons.people_outline, 'Seguidores', showFollowers),
+              _control(Icons.chat_bubble_outline, 'Chat', showRoomChat),
+              _control(Icons.card_giftcard, 'Presentes', openGiftShop),
+              _control(microphoneMuted ? Icons.mic_off : Icons.mic, microphoneMuted ? 'Ativar mic' : 'Silenciar', toggleMicrophone, primary: true),
+              _control(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled, 'Áudio', toggleSpeaker),
+              _control(Icons.more_horiz, 'Mais', openMoreMenu),
+              IconButton.filled(onPressed: leave, style: IconButton.styleFrom(backgroundColor: Colors.redAccent), icon: const Icon(Icons.call_end)),
+            ]),
+          ),
         ),
         ]),
         if (_entryAnnouncement != null)
@@ -452,6 +457,58 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
             ),
           ),
       ])),
+    );
+  }
+
+  Future<void> openGiftShop() async {
+    final recipients = members.where((member) => member['user_id'] != myId).toList();
+    if (recipients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aguarde alguém entrar na sala para enviar um presente.')),
+      );
+      return;
+    }
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: const Color(0xFF171020),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 4, 18, 12),
+              child: Text('Escolha quem vai receber', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            ),
+            for (final member in recipients)
+              Builder(builder: (_) {
+                final profile = Map<String, dynamic>.from(member['profiles'] as Map? ?? {});
+                final avatarUrl = profile['avatar_url']?.toString() ?? '';
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundImage: avatarUrl.isEmpty ? null : NetworkImage(avatarUrl),
+                    child: avatarUrl.isEmpty ? const Icon(Icons.person) : null,
+                  ),
+                  title: Text((profile['display_name'] ?? profile['username'] ?? 'Pessoa').toString()),
+                  subtitle: Text('ID: ${member['user_id']}'),
+                  onTap: () => Navigator.pop(sheetContext, member),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final profile = Map<String, dynamic>.from(selected['profiles'] as Map? ?? {});
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GiftShopPage(
+          receiverId: selected['user_id'].toString(),
+          receiverName: (profile['display_name'] ?? profile['username'] ?? 'Pessoa').toString(),
+          roomId: widget.roomId,
+        ),
+      ),
     );
   }
 
