@@ -581,6 +581,22 @@ class _FeedPageState extends State<FeedPage> {
   final picker = ImagePicker();
   XFile? selectedPhoto;
   bool busy = false;
+  bool isOfficialAdmin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdminStatus();
+  }
+
+  Future<void> _loadAdminStatus() async {
+    try {
+      final row = await Supabase.instance.client.from('profiles')
+        .select('public_id,role').eq('id', Supabase.instance.client.auth.currentUser!.id).maybeSingle();
+      if (mounted) setState(() => isOfficialAdmin = row?['public_id'] == 1 && row?['role'] == 'admin');
+    } catch (_) {}
+  }
+
   Future<void> choosePostPhoto() async {
     final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
     if (photo != null && mounted) setState(() => selectedPhoto = photo);
@@ -601,10 +617,11 @@ class _FeedPageState extends State<FeedPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> deleteOwnPost(Map<String, dynamic> post) async {
+  Future<void> deletePost(Map<String, dynamic> post) async {
     final db = Supabase.instance.client;
     final userId = db.auth.currentUser?.id;
-    if (userId == null || post['author_id'] != userId) return;
+    final ownPost = post['author_id'] == userId;
+    if (userId == null || (!ownPost && !isOfficialAdmin)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -618,7 +635,9 @@ class _FeedPageState extends State<FeedPage> {
     );
     if (confirmed != true) return;
     try {
-      await db.from('posts').delete().eq('id', post['id']).eq('author_id', userId);
+      var request = db.from('posts').delete().eq('id', post['id']);
+      if (ownPost) request = request.eq('author_id', userId);
+      await request;
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
@@ -783,9 +802,9 @@ class _FeedPageState extends State<FeedPage> {
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
-                  if (post['author_id'] == Supabase.instance.client.auth.currentUser?.id)
-                    IconButton(tooltip: 'Apagar minha publicação', icon: const Icon(Icons.delete_outline),
-                      onPressed: () => deleteOwnPost(post)),
+                  if (post['author_id'] == Supabase.instance.client.auth.currentUser?.id || isOfficialAdmin)
+                    IconButton(tooltip: isOfficialAdmin && post['author_id'] != Supabase.instance.client.auth.currentUser?.id ? 'Apagar publicação' : 'Apagar minha publicação', icon: const Icon(Icons.delete_outline),
+                      onPressed: () => deletePost(post)),
                 ]),
                 onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));
