@@ -280,13 +280,14 @@ class ProfilePage extends StatelessWidget {
     if (userId == null) {
       return const Scaffold(body: Center(child: Text('Entre novamente para visualizar seu perfil.')));
     }
-    return PublicProfilePage(userId: userId);
+    return PublicProfilePage(userId: userId, embedded: true);
   }
 }
 
 class PublicProfilePage extends StatefulWidget {
-  const PublicProfilePage({super.key, required this.userId});
+  const PublicProfilePage({super.key, required this.userId, this.embedded = false});
   final String userId;
+  final bool embedded;
 
   @override
   State<PublicProfilePage> createState() => _PublicProfilePageState();
@@ -465,7 +466,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil')),
+    appBar: widget.embedded ? null : AppBar(title: const Text('Perfil')),
     body: FutureBuilder<dynamic>(
       future: profileFuture,
       builder: (context, snapshot) {
