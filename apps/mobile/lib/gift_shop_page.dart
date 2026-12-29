@@ -1,9 +1,52 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _giftViolet = Color(0xFF9B6BFF);
+
+class _AnimatedGiftBadge extends StatefulWidget {
+  const _AnimatedGiftBadge({required this.emoji, required this.color});
+  final String emoji;
+  final Color color;
+  @override
+  State<_AnimatedGiftBadge> createState() => _AnimatedGiftBadgeState();
+}
+
+class _AnimatedGiftBadgeState extends State<_AnimatedGiftBadge> with SingleTickerProviderStateMixin {
+  late final AnimationController controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) {
+      final phase = controller.value * math.pi * 2;
+      final scale = 1 + math.sin(phase) * .055;
+      return Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .0015)
+          ..rotateY(math.sin(phase) * .18)
+          ..rotateZ(math.sin(phase * .5) * .035)
+          ..scale(scale),
+        child: Container(
+          width: 66, height: 66,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [widget.color.withOpacity(.42), widget.color.withOpacity(.10)]),
+            border: Border.all(color: widget.color.withOpacity(.5)),
+            boxShadow: [BoxShadow(color: widget.color.withOpacity(.28), blurRadius: 20, spreadRadius: 2)],
+          ),
+          alignment: Alignment.center,
+          child: Text(widget.emoji, style: const TextStyle(fontSize: 35, shadows: [Shadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))])),
+        ),
+      );
+    },
+  );
+}
 
 class GiftShopPage extends StatefulWidget {
   const GiftShopPage({
@@ -43,6 +86,21 @@ class _GiftShopPageState extends State<GiftShopPage> {
         .select('balance,diamonds')
         .eq('user_id', db.auth.currentUser!.id)
         .maybeSingle();
+  }
+
+  String _giftEmoji(String name) {
+    final value = name.toLowerCase();
+    if (value.contains('rosa')) return '🌹';
+    if (value.contains('cora')) return '💗';
+    if (value.contains('estrela')) return '⭐';
+    if (value.contains('coroa')) return '👑';
+    if (value.contains('diamante')) return '💎';
+    if (value.contains('troféu') || value.contains('trofeu')) return '🏆';
+    if (value.contains('castelo')) return '🏰';
+    if (value.contains('casamento')) return '💍';
+    if (value.contains('carro')) return '🏎️';
+    if (value.contains('jato') || value.contains('avião')) return '✈️';
+    return '🎁';
   }
 
   IconData _giftIcon(String name) {
@@ -93,9 +151,9 @@ class _GiftShopPageState extends State<GiftShopPage> {
                   boxShadow: [BoxShadow(color: const Color(0xFF9B6BFF).withOpacity(.55), blurRadius: 40, spreadRadius: 8)],
                 ),
                 child: asset.isEmpty
-                  ? const Icon(Icons.card_giftcard_rounded, size: 110, color: Color(0xFFFFD36B))
+                  ? Text(_giftEmoji(gift['name']?.toString() ?? ''), style: const TextStyle(fontSize: 112))
                   : ClipRRect(borderRadius: BorderRadius.circular(30), child: Image.network(asset, fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const Icon(Icons.card_giftcard_rounded, size: 110, color: Color(0xFFFFD36B)))),
+                      errorBuilder: (_, _, _) => Text(_giftEmoji(gift['name']?.toString() ?? ''), style: const TextStyle(fontSize: 112)))),
               ),
             ),
             const SizedBox(height: 20),
@@ -239,7 +297,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
                           color: color.withValues(alpha: .12),
                           boxShadow: [BoxShadow(color: color.withValues(alpha: .13), blurRadius: 18)],
                         ),
-                        child: Icon(_giftIcon(name), color: color, size: 38),
+                        child: _AnimatedGiftBadge(emoji: _giftEmoji(name), color: color),
                       ),
                     )),
                     Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
