@@ -22,23 +22,28 @@ jobs:
           cache: true
       - name: Generate Android runner
         run: |
-          flutter create --project-name nativa6_mobile --platforms android /tmp/nativa6_scaffold
-          mkdir -p apps/mobile
-          cp -R /tmp/nativa6_scaffold/android apps/mobile/android
+          flutter create --org com.nativa6 --project-name mobile --platforms android /tmp/nativa6_scaffold
+          mkdir -p apps/mobile/android
+          cp -R /tmp/nativa6_scaffold/android/. apps/mobile/android/
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
+          source = re.sub(r'android:label="[^"]+"', 'android:label="Nativa6"', source, count=1)
           permissions = [
-              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '    <uses-permission android:name="android.permission.CAMERA" />',
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CHANGE_NETWORK_STATE",
+              "android.permission.BLUETOOTH_CONNECT",
+              "android.permission.CAMERA",
           ]
           for permission in permissions:
-              permission_name = re.search(r'android:name="([^"]+)"', permission).group(1)
-              if permission_name not in source:
-                  source = source.replace("<application", permission + "\n    <application", 1)
+              declaration = f'<uses-permission android:name="{permission}" />'
+              if declaration not in source:
+                  source = source.replace("<application", "    " + declaration + chr(10) + "    <application", 1)
 
           intent_filter = """    <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
@@ -52,6 +57,46 @@ jobs:
               if count != 1:
                   raise SystemExit("Manifesto Android sem fechamento de activity; deep link não aplicado.")
           manifest.write_text(source)
+
+          # Ativa o plugin oficial do Google Services para o Firebase Android.
+          settings = next(Path("apps/mobile/android").glob("settings.gradle*"))
+          settings_text = settings.read_text()
+          settings_plugin = (
+              'id("com.google.gms.google-services") version "4.4.4" apply false'
+              if settings.suffix == ".kts"
+              else "id 'com.google.gms.google-services' version '4.4.4' apply false"
+          )
+          if "com.google.gms.google-services" not in settings_text:
+              settings_text = settings_text.replace("plugins {", "plugins {\n    " + settings_plugin, 1)
+              settings.write_text(settings_text)
+
+          app_gradle = next(Path("apps/mobile/android/app").glob("build.gradle*"))
+          app_text = app_gradle.read_text()
+          app_plugin = (
+              'id("com.google.gms.google-services")'
+              if app_gradle.suffix == ".kts"
+              else "id 'com.google.gms.google-services'"
+          )
+          if "com.google.gms.google-services" not in app_text:
+              app_text = app_text.replace("plugins {", "plugins {\n    " + app_plugin, 1)
+              app_gradle.write_text(app_text)
+          PY
+      - name: Verify Android application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          expected = "com.nativa6.mobile"
+          manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists() or 'android:label="Nativa6"' not in manifest.read_text():
+              raise SystemExit("Nome exibido do aplicativo não está definido como Nativa6.")
+          gradle_files = list(Path("apps/mobile/android/app").glob("build.gradle*"))
+          if not gradle_files:
+              raise SystemExit("Arquivo Gradle do app Android não encontrado.")
+          lines = [line.strip() for path in gradle_files for line in path.read_text().splitlines()]
+          for key in ("applicationId", "namespace"):
+              if not any(key in line and expected in line for line in lines):
+                  raise SystemExit(f"{key} não contém o identificador esperado: {expected}")
+          print(f"Identificador Android confirmado: {expected}")
           PY
       - name: Install dependencies
         working-directory: apps/mobile
