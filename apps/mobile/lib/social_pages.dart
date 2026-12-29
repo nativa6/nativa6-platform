@@ -45,7 +45,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
   @override Widget build(BuildContext context)=>Column(children:[
     Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,decoration:InputDecoration(hintText:'Buscar pessoas',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:reload,icon:const Icon(Icons.arrow_forward))),onSubmitted:(_)=>reload())),
     Expanded(child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,s){
-      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if (s.connectionState == ConnectionState.waiting) {
+       return const Center(child: CircularProgressIndicator());
+     }
       if(s.hasError) { return Center(child:Text('Falha na busca: ${s.error}')); }
       final rows=s.data??[];
       if(rows.isEmpty)return const Center(child:Text('Nenhuma pessoa encontrada.'));
@@ -216,11 +218,13 @@ class _NotificationsTabState extends State<NotificationsTab>{
    future:future,
    builder:(c,s){
      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
-     if(s.hasError)return Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+     if (s.hasError) {
+       return Center(child: Column(mainAxisSize: MainAxisSize.min, children:[
        Text('Erro ao carregar avisos: ${s.error}'),
        const SizedBox(height:8),
        OutlinedButton.icon(onPressed:()=>setState(()=>future=widget.service.notifications()),icon:const Icon(Icons.refresh),label:const Text('Tentar novamente')),
-     ]));
+       ]));
+     }
      final rows=s.data??[];
      final unread=rows.where((n)=>n['is_read']!=true).length;
      return RefreshIndicator(onRefresh:reload,child:rows.isEmpty
@@ -247,8 +251,11 @@ class _NotificationsTabState extends State<NotificationsTab>{
              try {
                await widget.service.markNotificationRead(n['id'].toString());
                if(mounted)setState(()=>future=widget.service.notifications());
-             } catch(e) {
-               if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível atualizar o aviso: $e')));
+             } catch (e) {
+               if (!mounted) return;
+               ScaffoldMessenger.of(context).showSnackBar(
+                 SnackBar(content: Text('Não foi possível atualizar o aviso: $e')),
+               );
              }
            },
          )),
