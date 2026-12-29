@@ -2,7 +2,7 @@ name: Nativa6 Android - build de testes
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/social-discovery-room-chat-profile]
     paths:
       - "apps/mobile/**"
       - "scripts/**"
