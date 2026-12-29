@@ -254,9 +254,11 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         'p_reason': permanent ? 'Bloqueio permanente pela moderação da sala' : 'Remoção temporária por 24 horas',
       });
       await refreshSnapshot();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(permanent ? 'Acesso à sala bloqueado permanentemente.' : 'Participante removido por 24 horas.'),
-      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(permanent ? 'Acesso à sala bloqueado permanentemente.' : 'Participante removido por 24 horas.'),
+        ));
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao remover participante: $e')));
     }
