@@ -55,7 +55,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       final result = await Future.wait<dynamic>([
         db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
-        db.from('user_equipped_cosmetics').select('slot,is_active,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)').eq('user_id', id).eq('is_active', true),
+        db.from('user_equipped_cosmetics').select('slot,is_active,expires_at,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)').eq('user_id', id).eq('is_active', true).or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}'),
       ]);
       final p = result[0];
       final d = result[1];
@@ -360,9 +360,10 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
   Future<void> loadPublicCosmetics() async {
     try {
       final rows = await db.from('user_equipped_cosmetics')
-          .select('slot,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
+          .select('slot,expires_at,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
           .eq('user_id', widget.userId)
-          .eq('is_active', true);
+          .eq('is_active', true)
+          .or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}');
       for (final row in List<Map<String, dynamic>>.from(rows)) {
         final catalog = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map? ?? {});
         if (row['slot'] == 'frame') {
