@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'admin_frame.dart';
 
@@ -44,18 +46,83 @@ class Nativa6CosmeticFrame extends StatelessWidget {
             child: ClipOval(child: child),
           ),
           Positioned.fill(
-            child: Image.network(
-              url,
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
+            child: animationKey == 'admin_3d_frame_loop'
+                ? _AdminFrameAssetMotion(
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.high,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  )
+                : Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
           ),
         ],
       ),
     );
   }
+}
+
+
+class _AdminFrameAssetMotion extends StatefulWidget {
+  const _AdminFrameAssetMotion({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AdminFrameAssetMotion> createState() => _AdminFrameAssetMotionState();
+}
+
+class _AdminFrameAssetMotionState extends State<_AdminFrameAssetMotion>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, child) {
+      final phase = _controller.value * math.pi * 2;
+      final pulse = 1 + (math.sin(phase) * .006);
+      final shimmer = _controller.value * 3 - 1.5;
+      return Transform.rotate(
+        angle: math.sin(phase) * .004,
+        child: Transform.scale(
+          scale: pulse,
+          child: ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (bounds) => LinearGradient(
+              begin: Alignment(shimmer - .8, -1),
+              end: Alignment(shimmer + .8, 1),
+              colors: [
+                Colors.transparent,
+                Colors.white.withOpacity(.34),
+                Colors.transparent,
+              ],
+              stops: const [0, .5, 1],
+            ).createShader(bounds),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class Nativa6EntryEffect extends StatefulWidget {
