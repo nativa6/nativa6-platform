@@ -12,25 +12,19 @@ class SocialHubPage extends StatefulWidget {
   @override
   State<SocialHubPage> createState() => _SocialHubPageState();
 }
-class _SocialHubPageState extends State<SocialHubPage> with SingleTickerProviderStateMixin {
-  late final TabController tabs;
+class _SocialHubPageState extends State<SocialHubPage> {
   final service = Nativa6SocialService();
+
   @override
-  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab < 0 ? 0 : widget.initialTab > 4 ? 4 : widget.initialTab); }
-  @override
-  void dispose() { tabs.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    Material(color: Theme.of(context).colorScheme.surface, child: TabBar(controller: tabs, isScrollable: true,
-      tabs: const [Tab(text:'Descobrir'),Tab(text:'Amigos'),Tab(text:'Conversas'),Tab(text:'Avisos'),Tab(text:'Carteira')])),
-    Expanded(child: TabBarView(controller: tabs, children: [
-      DiscoverTab(service: service),
-      FriendsTab(service: service),
-      ConversationsTab(service: service),
-      NotificationsTab(service: service),
-      WalletTab(service: service),
-    ])),
-  ]);
+  Widget build(BuildContext context) {
+    // Cada atalho abre somente sua função; não há uma segunda barra de abas.
+    return switch (widget.initialTab) {
+      2 => ConversationsTab(service: service),
+      3 => NotificationsTab(service: service),
+      4 => WalletTab(service: service),
+      _ => DiscoverTab(service: service),
+    };
+  }
 }
 
 class DiscoverTab extends StatefulWidget {
@@ -44,7 +38,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
   @override void dispose(){search.dispose();super.dispose();}
   void reload()=>setState(()=>future=widget.service.discover(query:search.text));
   @override Widget build(BuildContext context)=>Column(children:[
-    Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,decoration:InputDecoration(hintText:'Buscar pessoas',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:reload,icon:const Icon(Icons.arrow_forward))),onSubmitted:(_)=>reload())),
+    Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,decoration:InputDecoration(hintText:'Buscar por nome ou ID',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:reload,icon:const Icon(Icons.arrow_forward))),onSubmitted:(_)=>reload())),
     Expanded(child:FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,s){
       if (s.connectionState == ConnectionState.waiting) {
        return const Center(child: CircularProgressIndicator());
@@ -55,7 +49,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       return ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
         final p=rows[i]; final avatar=p['avatar_url']?.toString();
         return ListTile(leading:CircleAvatar(backgroundImage:avatar==null?null:NetworkImage(avatar),child:avatar==null?const Icon(Icons.person):null),
-          title:Text((p['display_name']??p['username']??'Pessoa').toString()),subtitle:Text('@${p['username']??''}'),
+          title:Text((p['display_name']??p['username']??'Pessoa').toString()),subtitle:Text('@${p['username']??''}  •  ID ${p['public_id']??'—'}'),
           trailing: PopupMenuButton<String>(
             onSelected: (v) async {
               try {

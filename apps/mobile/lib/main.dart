@@ -332,22 +332,17 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
+  // Navegação principal enxuta: Pessoas, Publicações, Salas, Mensagens e Perfil.
   int tab = 0;
   late final List<Widget> pages = [
+    const SocialHubPage(initialTab: 0),
     const FeedPage(),
     const RoomsPage(),
     const SocialHubPage(initialTab: 2),
     const ProfilePage(),
   ];
 
-  int get pageIndex => switch (tab) {
-    0 => 0,
-    1 => 1,
-    3 => 2,
-    4 => 3,
-    _ => 0,
-  };
+  int get pageIndex => tab;
 
   @override
   void initState() {
@@ -425,60 +420,11 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _showCreateMenu() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF171020),
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Criar no Nativa6', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(height: 10),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.add_photo_alternate_outlined)),
-                title: const Text('Nova publicação'),
-                subtitle: const Text('Compartilhe um momento no feed'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 0);
-                },
-              ),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.graphic_eq)),
-                title: const Text('Criar sala de voz'),
-                subtitle: const Text('Abra sua própria sala'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 1);
-                },
-              ),
-              ListTile(
-                leading: const CircleAvatar(backgroundColor: Color(0xFF54218C), child: Icon(Icons.chat_bubble_outline)),
-                title: const Text('Nova conversa'),
-                subtitle: const Text('Encontre alguém para conversar'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  if (mounted) setState(() => tab = 3);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   String get _title => switch (tab) {
-    0 => 'Nativa6',
-    1 => 'Salas de voz',
-    3 => 'Conversas',
+    0 => 'Pessoas',
+    1 => 'Publicações',
+    2 => 'Salas',
+    3 => 'Mensagens',
     4 => 'Meu perfil',
     _ => 'Nativa6',
   };
@@ -496,11 +442,6 @@ class _HomePageState extends State<HomePage> {
       ),
       actions: [
         if (tab == 0) ...[
-          IconButton(
-            tooltip: 'Descobrir pessoas',
-            onPressed: () => _openSocialSection(0, 'Descobrir'),
-            icon: const Icon(Icons.search_rounded),
-          ),
           IconButton(
             tooltip: 'Avisos',
             onPressed: () => _openSocialSection(3, 'Avisos'),
@@ -524,17 +465,11 @@ class _HomePageState extends State<HomePage> {
     bottomNavigationBar: NavigationBar(
       height: 72,
       selectedIndex: tab,
-      onDestinationSelected: (value) {
-        if (value == 2) {
-          _showCreateMenu();
-        } else {
-          setState(() => tab = value);
-        }
-      },
+      onDestinationSelected: (value) => setState(() => tab = value),
       destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Início'),
+        NavigationDestination(icon: Icon(Icons.people_outline_rounded), selectedIcon: Icon(Icons.people_rounded), label: 'Pessoas'),
+        NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed_rounded), label: 'Publicações'),
         NavigationDestination(icon: Icon(Icons.graphic_eq_rounded), selectedIcon: Icon(Icons.graphic_eq_rounded), label: 'Salas'),
-        NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
         NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
         NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
       ],
@@ -553,6 +488,29 @@ class _FeedPageState extends State<FeedPage> {
   final picker = ImagePicker();
   XFile? selectedPhoto;
   bool busy = false;
+  bool isOfficialAdmin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdminStatus();
+  }
+
+  Future<void> _loadAdminStatus() async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      final profile = await db.from('profiles').select('public_id,role')
+          .eq('id', userId).maybeSingle();
+      if (mounted) {
+        setState(() => isOfficialAdmin =
+            profile?['public_id'] == 1 && profile?['role'] == 'admin');
+      }
+    } catch (_) {
+      // A falha ao consultar o perfil nunca concede permissões administrativas.
+    }
+  }
   Future<void> choosePostPhoto() async {
     final photo = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
     if (photo != null && mounted) setState(() => selectedPhoto = photo);
@@ -564,10 +522,11 @@ class _FeedPageState extends State<FeedPage> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> deleteOwnPost(Map<String, dynamic> post) async {
+  Future<void> deletePost(Map<String, dynamic> post) async {
     final db = Supabase.instance.client;
     final userId = db.auth.currentUser?.id;
-    if (userId == null || post['author_id'] != userId) return;
+    final isAuthor = post['author_id'] == userId;
+    if (userId == null || (!isAuthor && !isOfficialAdmin)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -581,7 +540,9 @@ class _FeedPageState extends State<FeedPage> {
     );
     if (confirmed != true) return;
     try {
-      await db.from('posts').delete().eq('id', post['id']).eq('author_id', userId);
+      var deletion = db.from('posts').delete().eq('id', post['id']);
+      if (!isOfficialAdmin) deletion = deletion.eq('author_id', userId);
+      await deletion;
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
@@ -746,9 +707,16 @@ class _FeedPageState extends State<FeedPage> {
                   }),
                   IconButton(tooltip: 'Comentar', icon: const Icon(Icons.comment_outlined),
                     onPressed: () => commentOnPost(post['id'].toString())),
-                  if (post['author_id'] == Supabase.instance.client.auth.currentUser?.id)
-                    IconButton(tooltip: 'Apagar minha publicação', icon: const Icon(Icons.delete_outline),
-                      onPressed: () => deleteOwnPost(post)),
+                  if (isOfficialAdmin || post['author_id'] == Supabase.instance.client.auth.currentUser?.id)
+                    PopupMenuButton<String>(
+                      tooltip: 'Mais opções',
+                      onSelected: (value) {
+                        if (value == 'delete') deletePost(post);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'delete', child: Text('Apagar publicação')),
+                      ],
+                    ),
                 ]),
                 onTap: profile?['id'] == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: profile!['id'].toString()))),
               ));

@@ -12,27 +12,11 @@ class Nativa6SocialService {
     String query = '',
     int limit = 30,
   }) async {
-    var request = _db
-        .from('profiles')
-        .select('id,public_id,username,display_name,avatar_url,bio,country')
-        .eq('is_active', true)
-        .neq('id', userId);
-    final term = query.trim();
-    if (term.isNotEmpty) {
-      if (RegExp(r'^[0-9]+$').hasMatch(term)) {
-        request = request.or(
-          'username.ilike.%$term%,display_name.ilike.%$term%,public_id.eq.$term',
-        );
-      } else {
-        request = request.or(
-          'username.ilike.%$term%,display_name.ilike.%$term%',
-        );
-      }
-    }
-    final rows = await request
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    // O servidor aplica o filtro de gênero e trata IDs numéricos como busca exata.
+    final rows = await _db.rpc('discover_profiles', params: {
+      'p_query': query.trim(),
+    });
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   Future<void> sendFriendRequest(String receiverId) async {
