@@ -33,3 +33,17 @@ Consulte INTEGRATIONS.md para LiveKit/Agora, Mercado Pago, push e deep links. Se
 
 ## Estado de lançamento
 O aplicativo ainda está em validação privada. Não publicar nem distribuir como versão final até concluir auditoria de segurança, testes ponta a ponta, acessibilidade, desempenho e preparação das versões Android e iOS.
+
+
+## Padrões de engenharia e scripts
+
+As regras oficiais de organização, arquitetura, segurança, nomes, revisão e fluxo de implementação estão em [docs/engineering/README.md](docs/engineering/README.md).
+
+Antes de considerar uma alteração pronta, execute:
+
+```bash
+python3 scripts/verify_structure.py
+bash scripts/quality_gate.sh
+```
+
+O roteiro obrigatório para mudanças assistidas por IA está em [docs/prompts/IMPLEMENTACAO_CONSOLIDADA.md](docs/prompts/IMPLEMENTACAO_CONSOLIDADA.md). Nenhum script deste repositório deve aplicar migrações ou alterar o projeto Supabase de produção automaticamente.

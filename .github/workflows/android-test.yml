@@ -100,12 +100,8 @@ jobs:
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
-      - name: Analyze Dart
-        working-directory: apps/mobile
-        run: flutter analyze
-      - name: Run Flutter tests
-        working-directory: apps/mobile
-        run: flutter test
+      - name: Run repository quality gate
+        run: bash scripts/quality_gate.sh
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
