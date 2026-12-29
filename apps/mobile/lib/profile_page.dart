@@ -66,7 +66,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           adminFrameActive = true;
           frameAssetUrl = catalog['asset_url']?.toString();
           frameAnimationKey = catalog['animation_key']?.toString();
-        } else if (equipped['slot'] == 'banner') {
+        } else if (equipped['slot'] == 'banner' || equipped['slot'] == 'profile_card') {
           bannerAssetUrl = catalog['asset_url']?.toString();
         }
       }
@@ -371,7 +371,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
           publicFrameActive = true;
           publicFrameAssetUrl = catalog['asset_url']?.toString();
           publicFrameAnimationKey = catalog['animation_key']?.toString();
-        } else if (row['slot'] == 'banner') {
+        } else if (row['slot'] == 'banner' || row['slot'] == 'profile_card') {
           publicBannerAssetUrl = catalog['asset_url']?.toString();
         }
       }
