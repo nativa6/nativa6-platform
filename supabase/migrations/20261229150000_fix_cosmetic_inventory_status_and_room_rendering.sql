@@ -12,6 +12,11 @@ using (
     where uc.cosmetic_id = cosmetic_catalog.id
       and uc.user_id = (select auth.uid())
   )
+  or exists (
+    select 1 from public.user_equipped_cosmetics equipped
+    where equipped.cosmetic_id = cosmetic_catalog.id
+      and equipped.is_active = true
+  )
 );
 
 drop policy if exists "users update own equipped cosmetics" on public.user_equipped_cosmetics;

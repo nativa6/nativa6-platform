@@ -42,6 +42,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
       },
     ).subscribe();
     _membersChannel=channel;
+    // O evento INSERT da própria entrada pode ocorrer antes da assinatura realtime.
+    unawaited(_showRoomEntry(uid));
   }
   void _refresh(){
     _members=_loadMembers();
