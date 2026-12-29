@@ -759,7 +759,23 @@ class _RoomChatPageState extends State<RoomChatPage> {
       ),
     );
     if (password == null) return;
-    if (!RegExp(r'^[0-9]{6}
+    final validPassword = password.length == 6 &&
+      password.codeUnits.every((digit) => digit >= 48 && digit <= 57);
+    if (!validPassword) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A senha precisa ter exatamente seis números.')));
+      return;
+    }
+    try {
+      await db.rpc('set_room_password', params: {'p_room_id': widget.roomId, 'p_password': password});
+      if (mounted) setState(() => _roomLocked = true);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível trancar: $e')));
+    }
+  }
+
+  Future<bool> canManageRoom() async {
     final db = Supabase.instance.client;
     final uid = db.auth.currentUser!.id;
     final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
@@ -927,251 +943,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
                 icon: Icon(_roomLocked ? Icons.lock : Icons.lock_open_outlined),
                 onPressed: toggleRoomLock,
               )
-            : const SizedBox.shrink(),
-        ),
-        IconButton(
-          tooltip: 'Jogos da sala',
-          icon: const Icon(Icons.sports_esports),
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: const Color(0xFF100D16),
-            builder: (sheetContext) => SizedBox(
-              height: MediaQuery.of(sheetContext).size.height * 0.86,
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(top: 12, bottom: 24),
-                  child: RoomGamesPanel(roomId: widget.roomId),
-                ),
-              ),
-            ),
-          ),
-        ),
-        FutureBuilder<bool>(future: canManageRoom(), builder: (context, snapshot) => snapshot.data == true
-          ? IconButton(tooltip: 'Limpar mensagens', icon: const Icon(Icons.delete_sweep_outlined), onPressed: clearMessages)
-          : const SizedBox.shrink()),
-        IconButton(tooltip: 'Convidar usuário', icon: const Icon(Icons.person_add_alt_1), onPressed: inviteUser),
-      ],
-    ),
-    body: Column(children: [
-      VoiceRoomPage(roomId: widget.roomId, roomName: _roomName),
-      Container(
-        height: 38,
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1B1425),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFF6D43A8).withOpacity(.45)),
-        ),
-        child: _activity.isEmpty
-          ? const Row(children: [
-              Icon(Icons.people_alt_outlined, size: 16, color: Color(0xFFB78AFF)),
-              SizedBox(width: 8),
-              Text('A movimentação da sala aparecerá aqui.',
-                style: TextStyle(fontSize: 11, color: Colors.white60)),
-            ])
-          : ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _activity.length,
-              separatorBuilder: (_, _) => const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(Icons.circle, size: 4, color: Color(0xFFB78AFF)),
-              ),
-              itemBuilder: (context, index) => Center(child: Text(_activity[index],
-                style: const TextStyle(fontSize: 11, color: Color(0xFFE5D5FF)))),
-            ),
-      ),
-      Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _messagesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-          if (snapshot.hasError) return Center(child: Text('Erro: ${snapshot.error}'));
-          final messages = snapshot.data ?? [];
-          return ListView.builder(itemCount: messages.length, itemBuilder: (context, index) {
-            final msg = messages[index];
-            final profile = msg['profiles'] as Map<String, dynamic>?;
-            return ListTile(leading: CircleAvatar(backgroundImage: profile?['avatar_url'] == null ? null : NetworkImage(profile!['avatar_url'].toString()), child: profile?['avatar_url'] == null ? const Icon(Icons.person) : null),
-              title: Text(msg['content'].toString()),
-              subtitle: Text('@${profile?['username'] ?? 'usuário'}'),
-              onTap: profile?['id'] == null ? null : () => openMemberOptions(profile!['id'].toString(), (profile['username'] ?? 'usuário').toString()));
-          });
-        },
-      )),
-      SafeArea(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
-        Expanded(child: TextField(controller: controller, decoration: const InputDecoration(hintText: 'Mensagem'))),
-        IconButton(onPressed: busy ? null : send, icon: const Icon(Icons.send, color: violet)),
-      ]))),
-    ]),
-  );
-}
-).hasMatch(password)) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A senha precisa ter exatamente seis números.')));
-      return;
-    }
-    try {
-      await db.rpc('set_room_password', params: {'p_room_id': widget.roomId, 'p_password': password});
-      if (mounted) setState(() => _roomLocked = true);
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível trancar: $e')));
-    }
-  }
-
-  Future<bool> canManageRoom() async {
-    final db = Supabase.instance.client;
-    final uid = db.auth.currentUser!.id;
-    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
-    if (room?['owner_id'] == uid) return true;
-    final member = await db.from('room_members').select('role')
-      .eq('room_id', widget.roomId).eq('user_id', uid).isFilter('left_at', null).maybeSingle();
-    return member?['role'] == 'moderator';
-  }
-
-  Future<void> clearMessages() async {
-    final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-      title: const Text('Limpar mensagens da sala?'),
-      content: const Text('As mensagens desta sala serão apagadas para todos.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Limpar')),
-      ],
-    ));
-    if (confirmed != true) return;
-    try {
-      final count = await Supabase.instance.client.rpc('clear_room_messages', params: {'p_room_id': widget.roomId});
-      if (mounted) {
-        setState(() => _messagesFuture = load());
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count mensagem(ns) apagada(s).')));
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível limpar: $e')));
-    }
-  }
-
-  Future<void> openMemberOptions(String userId, String username) async {
-    final db = Supabase.instance.client;
-    final currentId = db.auth.currentUser!.id;
-    final room = await db.from('rooms').select('owner_id').eq('id', widget.roomId).maybeSingle();
-    final ownerId = room?['owner_id']?.toString();
-    final actor = await db.from('room_members').select('role')
-      .eq('room_id', widget.roomId).eq('user_id', currentId).isFilter('left_at', null).maybeSingle();
-    final target = await db.from('room_members').select('role,is_silenced')
-      .eq('room_id', widget.roomId).eq('user_id', userId).isFilter('left_at', null).maybeSingle();
-    final isOwner = ownerId == currentId;
-    final isAdmin = actor?['role'] == 'moderator';
-    final targetRole = target?['role']?.toString();
-    final isSilenced = target?['is_silenced'] == true;
-    if (!mounted) return;
-    final action = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ListTile(title: Text('@$username'), subtitle: const Text('Perfil e opções da sala')),
-        ListTile(leading: const Icon(Icons.person_outline), title: const Text('Ver perfil'),
-          onTap: () => Navigator.pop(c, 'profile')),
-        if (userId != ownerId && targetRole != null && (isOwner || isAdmin)) ...[
-          if (isOwner)
-            ListTile(leading: Icon(targetRole == 'moderator' ? Icons.remove_moderator : Icons.admin_panel_settings),
-              title: Text(targetRole == 'moderator' ? 'Retirar cargo de ADM' : 'Dar cargo de ADM'),
-              onTap: () => Navigator.pop(c, targetRole == 'moderator' ? 'demote_admin' : 'promote_admin')),
-          if (targetRole != 'moderator' || isOwner)
-            ListTile(leading: Icon(isSilenced ? Icons.volume_up : Icons.volume_off),
-              title: Text(isSilenced ? 'Remover silêncio' : 'Silenciar'),
-              onTap: () => Navigator.pop(c, isSilenced ? 'unsilence' : 'silence')),
-          if (targetRole != 'moderator' || isOwner)
-            ListTile(leading: const Icon(Icons.person_remove, color: Colors.redAccent),
-              title: const Text('Remover da sala'),
-              onTap: () => Navigator.pop(c, 'remove')),
-        ],
-      ],
-    )));
-    if (action == null || !mounted) return;
-    if (action == 'profile') {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => PublicProfilePage(userId: userId)));
-      return;
-    }
-    try {
-      final result = await db.functions.invoke('room-moderation', body: {
-        'room_id': widget.roomId, 'target_user_id': userId, 'action': action,
-      });
-      if (result.status < 200 || result.status >= 300) {
-        throw Exception('Não foi possível aplicar a moderação.');
-      }
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ação aplicada à pessoa na sala.')));
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível aplicar a ação: $e')));
-    }
-  }
-
-  Future<void> inviteUser() async {
-    String enteredUsername = '';
-    final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
-      title: const Text('Convidar para a sala'),
-      content: TextField(autofocus: true, onChanged: (v) => enteredUsername = v,
-        decoration: const InputDecoration(labelText: 'Nome de usuário')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, enteredUsername.trim()), child: const Text('Convidar')),
-      ],
-    ));
-    if (username == null || username.isEmpty) return;
-    try {
-      await Supabase.instance.client.rpc('invite_user_to_room', params: {'p_room_id': widget.roomId, 'p_username': username});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite enviado.')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível convidar: $e')));
-    }
-  }
-
-  Future<void> send() async {
-    final content = controller.text.trim();
-    if (content.isEmpty) return;
-    setState(() => busy = true);
-    try {
-      await Supabase.instance.client.from('messages').insert({
-        'sender_id': Supabase.instance.client.auth.currentUser!.id,
-        'room_id': widget.roomId,
-        'type': 'text',
-        'content': content,
-      });
-      controller.clear();
-      if (mounted) setState(() => _messagesFuture = load());
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao enviar: $e')));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    _roomChannel?.unsubscribe();
-    unawaited(Supabase.instance.client.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}).then((_) {}).catchError((_) {}));
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Row(children: [
-        CircleAvatar(
-          radius: 17,
-          backgroundImage: _roomCoverUrl == null || _roomCoverUrl!.isEmpty ? null : NetworkImage(_roomCoverUrl!),
-          child: _roomCoverUrl == null || _roomCoverUrl!.isEmpty ? const Icon(Icons.forum_rounded, size: 18) : null,
-        ),
-        const SizedBox(width: 9),
-        Expanded(child: Text(_roomName, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      ]),
-      actions: [
-        FutureBuilder<bool>(
-          future: isRoomOwner(),
-          builder: (context, snapshot) => snapshot.data == true
-            ? IconButton(tooltip: 'Editar nome e foto da sala', icon: const Icon(Icons.edit_outlined), onPressed: editRoom)
             : const SizedBox.shrink(),
         ),
         IconButton(
