@@ -780,12 +780,30 @@ class RoomsPage extends StatefulWidget {
 class _RoomsPageState extends State<RoomsPage> {
   bool isOfficialAdmin = false;
   late Future<List<Map<String, dynamic>>> pendingCovers;
+  RealtimeChannel? coverRequestsChannel;
 
   @override
   void initState() {
     super.initState();
     _loadAdminStatus();
     pendingCovers = _loadPendingCovers();
+    coverRequestsChannel = Supabase.instance.client
+      .channel('nativa6-room-cover-requests')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'room_cover_requests',
+        callback: (_) {
+          if (!mounted) return;
+          setState(() { pendingCovers = _loadPendingCovers(); });
+          if (isOfficialAdmin) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Nova solicitação de capa de sala.')),
+            );
+          }
+        },
+      )
+      .subscribe();
   }
 
   Future<void> _loadAdminStatus() async {
@@ -900,7 +918,11 @@ class _RoomsPageState extends State<RoomsPage> {
   }
 
   @override
-  void dispose() { super.dispose(); }
+  void dispose() {
+    final channel = coverRequestsChannel;
+    if (channel != null) Supabase.instance.client.removeChannel(channel);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Column(children: [
