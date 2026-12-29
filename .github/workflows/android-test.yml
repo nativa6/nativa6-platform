@@ -30,6 +30,8 @@ jobs:
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
           import re
+          # O nome exibido no launcher deve ser a marca oficial, não o nome técnico do projeto.
+          source = re.sub(r'android:label="[^"]+"', 'android:label="Nativa6"', source, count=1)
           intent_filter = """    <intent-filter>
                           <action android:name="android.intent.action.VIEW" />
                           <category android:name="android.intent.category.DEFAULT" />
@@ -83,6 +85,9 @@ jobs:
           from pathlib import Path
           import re
           expected = "com.nativa6.mobile"
+          manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists() or 'android:label="Nativa6"' not in manifest.read_text():
+              raise SystemExit("Nome exibido do aplicativo não está definido como Nativa6.")
           gradle_files = list(Path("apps/mobile/android/app").glob("build.gradle*"))
           if not gradle_files:
               raise SystemExit("Arquivo Gradle do app Android não encontrado.")
