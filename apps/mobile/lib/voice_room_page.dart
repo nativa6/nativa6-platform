@@ -104,6 +104,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           if (equipped is List) {
             for (final raw in equipped) {
               if (raw is! Map || raw['is_active'] != true || raw['slot'] != 'entry_effect') continue;
+              final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
+              if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
               final catalog = Map<String, dynamic>.from(raw['cosmetic_catalog'] as Map? ?? {});
               final assetUrl = catalog['asset_url']?.toString() ?? '';
               if (assetUrl.isNotEmpty) {
