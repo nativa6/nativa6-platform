@@ -235,8 +235,74 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         ListTile(leading: const Icon(Icons.volume_off), title: const Text('Silenciar'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'silence'); }),
         ListTile(leading: const Icon(Icons.volume_up), title: const Text('Permitir microfone'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'unsilence'); }),
         ListTile(leading: const Icon(Icons.person_remove), title: const Text('Remover da sala'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'remove'); }),
+        ListTile(leading: const Icon(Icons.timer_off_outlined), title: const Text('Remover por 24 horas'), onTap: () async { Navigator.pop(ctx); await banMember(id, permanent: false); }),
+        ListTile(leading: const Icon(Icons.block), title: const Text('Bloquear entrada permanentemente'), onTap: () async { Navigator.pop(ctx); await banMember(id, permanent: true); }),
       ],
     ])));
+  }
+
+  Future<void> banMember(String id, {required bool permanent}) async {
+    try {
+      await db.rpc('manage_room_ban', params: {
+        'p_room_id': widget.roomId,
+        'p_target_user_id': id,
+        'p_action': 'ban',
+        'p_expires_at': permanent ? null : DateTime.now().toUtc().add(const Duration(hours: 24)).toIso8601String(),
+        'p_permanent': permanent,
+        'p_reason': permanent ? 'Bloqueio permanente pela moderação da sala' : 'Remoção temporária por 24 horas',
+      });
+      await refreshSnapshot();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(permanent ? 'Acesso à sala bloqueado permanentemente.' : 'Participante removido por 24 horas.'),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao remover participante: $e')));
+    }
+  }
+
+  Future<void> showBannedUsers() async {
+    try {
+      final rows = await db.from('room_bans')
+        .select('id,user_id,reason,expires_at,is_permanent,revoked_at,profiles!room_bans_user_id_fkey(display_name,username,public_id)')
+        .eq('room_id', widget.roomId).order('created_at', ascending: false).limit(100);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .72,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Pessoas removidas ou bloqueadas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (rows.isEmpty) const ListTile(title: Text('Nenhuma pessoa foi bloqueada nesta sala.')),
+            ...List<Map<String, dynamic>>.from(rows).map((row) {
+              final profile = row['profiles'] as Map<String, dynamic>? ?? {};
+              final active = row['revoked_at'] == null &&
+                (row['is_permanent'] == true ||
+                 (DateTime.tryParse(row['expires_at']?.toString() ?? '')?.isAfter(DateTime.now()) ?? false));
+              return ListTile(
+                leading: Icon(active ? Icons.block : Icons.history, color: active ? Colors.orangeAccent : Colors.white54),
+                title: Text('${profile['display_name'] ?? profile['username'] ?? 'Usuário'} • ID ${profile['public_id'] ?? '—'}'),
+                subtitle: Text('${row['reason'] ?? ''}\n${row['is_permanent'] == true ? 'Bloqueio permanente' : 'Até ${row['expires_at'] ?? '—'}'}'),
+                trailing: active ? TextButton(onPressed: () async {
+                  try {
+                    await db.rpc('manage_room_ban', params: {
+                      'p_room_id': widget.roomId, 'p_target_user_id': row['user_id'],
+                      'p_action': 'unban', 'p_expires_at': null, 'p_permanent': false,
+                      'p_reason': 'Acesso restaurado pelo administrador da sala',
+                    });
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    await refreshSnapshot();
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Acesso restaurado.')));
+                  } catch (e) {
+                    if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text('Falha ao restaurar acesso: $e')));
+                  }
+                }, child: const Text('Restaurar')) : null,
+              );
+            }),
+          ]),
+        )));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível carregar bloqueios: $e')));
+    }
   }
 
   Future<void> moderate(String id, String action) async {
@@ -423,6 +489,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
       if (isOwner) ListTile(leading: const Icon(Icons.person_add_alt_1), title: const Text('Convidar amigos'), subtitle: const Text('Nome ou ID Nativa6'), onTap: () { Navigator.pop(ctx); showRoomInvites(); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
+      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.block_outlined), title: const Text('Removidos e bloqueados'), onTap: () { Navigator.pop(ctx); showBannedUsers(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
     ])));
