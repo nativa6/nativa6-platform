@@ -201,6 +201,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     final name = TextEditingController();
     final description = TextEditingController();
     final animationKey = TextEditingController();
+    final targetPublicId = TextEditingController();
     String slot = 'frame';
     bool grantToAll = true;
     bool saving = false;
@@ -234,10 +235,21 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Entregar a todos os usuários'),
-                    subtitle: const Text('O recurso aparecerá automaticamente na bolsa deles.'),
+                    subtitle: const Text('Desative para enviar somente ao usuário informado abaixo.'),
                     value: grantToAll,
                     onChanged: saving ? null : (value) => setDialogState(() => grantToAll = value),
                   ),
+                  if (!grantToAll)
+                    TextField(
+                      controller: targetPublicId,
+                      enabled: !saving,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'ID do usuário que receberá o item',
+                        hintText: 'Digite o ID numérico',
+                        prefixIcon: Icon(Icons.person_search_outlined),
+                      ),
+                    ),
                   OutlinedButton.icon(
                     onPressed: saving ? null : () async {
                       final file = await picker.pickMedia();
@@ -260,6 +272,13 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                   if (name.text.trim().isEmpty) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
                       const SnackBar(content: Text('Informe o nome do recurso.')),
+                    );
+                    return;
+                  }
+                  final targetId = int.tryParse(targetPublicId.text.trim());
+                  if (!grantToAll && (targetId == null || targetId <= 0)) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(content: Text('Informe um ID numérico válido para o usuário.')),
                     );
                     return;
                   }
@@ -289,7 +308,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                     );
                     uploadedPath = path;
                     final assetUrl = db.storage.from('cosmetics').getPublicUrl(path);
-                    await db.rpc('publish_cosmetic', params: {
+                    await db.rpc('publish_cosmetic_for_user', params: {
                       'p_name': name.text.trim(),
                       'p_slot': slot,
                       'p_description': description.text.trim(),
@@ -297,6 +316,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                       'p_animation_key': animationKey.text.trim().isEmpty ? null : animationKey.text.trim(),
                       'p_metadata': {'source': 'nativa6_admin_panel'},
                       'p_grant_to_all': grantToAll,
+                      'p_target_public_id': grantToAll ? null : targetId,
                     });
                     if (!dialogContext.mounted) return;
                     Navigator.pop(dialogContext);
@@ -304,7 +324,9 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                       setState(() => loading = true);
                       await load();
                       messenger.showSnackBar(
-                        const SnackBar(content: Text('Recurso publicado e sincronizado com a bolsa.')),
+                        SnackBar(content: Text(grantToAll
+                          ? 'Recurso publicado e entregue a todos os usuários.'
+                          : 'Recurso publicado e enviado para a bolsa do ID $targetId.')),
                       );
                     }
                   } catch (e) {
@@ -331,6 +353,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
       name.dispose();
       description.dispose();
       animationKey.dispose();
+      targetPublicId.dispose();
     }
   }
 
@@ -423,6 +446,85 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     }
   }
 
+  Future<void> grantCosmeticToUser(Map<String, dynamic> item) async {
+    final targetIdController = TextEditingController();
+    try {
+      final targetId = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Enviar acessório para um usuário'),
+          content: TextField(
+            controller: targetIdController,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'ID do usuário',
+              hintText: 'Digite o ID numérico',
+              prefixIcon: Icon(Icons.person_search_outlined),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final id = int.tryParse(targetIdController.text.trim());
+                if (id == null || id <= 0) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(content: Text('Informe um ID numérico válido.')),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, id);
+              },
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+      if (targetId == null) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirmar envio'),
+          content: Text('Enviar "' + item['name'].toString() + '" para a bolsa do usuário ID $targetId?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Enviar acessório'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
+      await db.rpc('grant_cosmetic_to_user', params: {
+        'p_cosmetic_id': item['id'],
+        'p_target_public_id': targetId,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Acessório enviado para a bolsa do usuário ID $targetId.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar o acessório: $e')),
+        );
+      }
+    } finally {
+      targetIdController.dispose();
+    }
+  }
+
   Future<void> deleteCosmetic(Map<String, dynamic> item) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -490,7 +592,7 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
         Card(child: ListTile(
           leading: const Icon(Icons.verified_user, color: _violet),
           title: const Text('Administrador oficial'),
-          subtitle: const Text('ID Nativa6: 1 • Única conta administrativa'),
+          subtitle: const Text('ID: 1 • Única conta administrativa'),
         )),
         const SizedBox(height: 12),
         Text('Acessórios do aplicativo', style: Theme.of(context).textTheme.titleLarge),
@@ -518,6 +620,13 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        TextButton.icon(
+                          onPressed: item['is_active'] == true
+                              ? () => grantCosmeticToUser(item)
+                              : null,
+                          icon: const Icon(Icons.person_add_alt_1, size: 18),
+                          label: const Text('Enviar por ID'),
+                        ),
                         TextButton.icon(
                           onPressed: item['is_active'] == true
                               ? () => grantCosmeticToAll(item)

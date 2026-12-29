@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
@@ -220,7 +221,27 @@ class _EditProfilePageState extends State<EditProfilePage> {
             icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.camera_alt)),
         ]),
         Text(age == null ? 'Complete sua data de nascimento' : age.toString() + ' anos'),
-      if (publicId != null) SelectableText('ID Nativa6: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (publicId != null)
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: publicId.toString()));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('ID copiado.')),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('ID: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                const Icon(Icons.copy, size: 16),
+              ],
+            ),
+          ),
+        ),
         const Text('Sua data de nascimento não é exibida publicamente.', style: TextStyle(color: Colors.white60, fontSize: 11)),
         ])),
       ),
@@ -556,7 +577,26 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                         final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
                         return id == null
                             ? const SizedBox.shrink()
-                            : Text('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.w600));
+                            : InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () {
+                                  Clipboard.setData(ClipboardData(text: id.toString()));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('ID copiado.')),
+                                  );
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text('ID: $id', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                      const SizedBox(width: 8),
+                                      const Icon(Icons.copy, size: 15),
+                                    ],
+                                  ),
+                                ),
+                              );
                       },
                     ),
                     const SizedBox(height: 16),
