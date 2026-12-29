@@ -63,6 +63,7 @@ class _CosmeticsBagPageState extends State<CosmeticsBagPage> {
       } else {
         await db.from('user_equipped_cosmetics').upsert({
           'user_id': userId, 'slot': slot, 'cosmetic_id': id, 'is_active': true,
+          'expires_at': item['expires_at'],
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         }, onConflict: 'user_id,slot');
       }
