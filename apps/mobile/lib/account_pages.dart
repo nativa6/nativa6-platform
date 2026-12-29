@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -26,7 +27,7 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
       future: load(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar a carteira: \${snapshot.error}'));
+        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar a carteira: ${snapshot.error}'));
         final data = snapshot.data ?? {};
         final wallet = Map<String, dynamic>.from(data['wallet'] as Map? ?? {});
         final transactions = List<Map<String, dynamic>>.from(data['transactions'] as List? ?? []);
@@ -34,11 +35,11 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
           Card(child: Padding(padding: const EdgeInsets.all(18), child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Saldo de moedas', style: TextStyle(color: Colors.white70)),
-              Text('\${wallet['balance'] ?? 0}', style: Theme.of(context).textTheme.headlineMedium),
+              Text('${wallet['balance'] ?? 0}', style: Theme.of(context).textTheme.headlineMedium),
             ])),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Diamantes', style: TextStyle(color: Colors.white70)),
-              Text('\${wallet['diamonds'] ?? 0}', style: Theme.of(context).textTheme.headlineMedium),
+              Text('${wallet['diamonds'] ?? 0}', style: Theme.of(context).textTheme.headlineMedium),
             ])),
           ]))),
           const SizedBox(height: 12),
@@ -53,7 +54,7 @@ class _Nativa6WalletPageState extends State<Nativa6WalletPage> {
               leading: Icon(credit ? Icons.add_circle_outline : Icons.remove_circle_outline, color: credit ? Colors.greenAccent : Colors.orangeAccent),
               title: Text(tx['description']?.toString() ?? 'Movimentação'),
               subtitle: Text('$currency • $dateText'),
-              trailing: Text('\${credit ? '+' : '-'}\${tx['amount'] ?? 0}'),
+              trailing: Text('${credit ? '+' : '-'}${tx['amount'] ?? 0}'),
             );
           }),
         ]));
@@ -104,7 +105,7 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
       future: load(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar sua renda: \${snapshot.error}'));
+        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar sua renda: ${snapshot.error}'));
         final rows = snapshot.data ?? [];
         final total = rows.fold<int>(0, (sum, row) => sum + ((row['amount'] as num?)?.toInt() ?? 0));
         return RefreshIndicator(onRefresh: () async { setState(() {}); }, child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -123,8 +124,8 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
             return ListTile(
               leading: const Icon(Icons.card_giftcard, color: Color(0xFFD7B7FF)),
               title: Text(row['description']?.toString() ?? 'Diamantes recebidos'),
-              subtitle: Text('$dateText • \${row['status'] ?? '—'}'),
-              trailing: Text('+ \${row['amount'] ?? 0}'),
+              subtitle: Text('$dateText • ${row['status'] ?? '—'}'),
+              trailing: Text('+ ${row['amount'] ?? 0}'),
             );
           }),
           const Padding(padding: EdgeInsets.all(12), child: Text('Os lançamentos antigos, anteriores ao vínculo com o presente, podem não apresentar o percentual.', style: TextStyle(color: Colors.white60, fontSize: 12))),
