@@ -453,10 +453,12 @@ class _HomePageState extends State<HomePage> {
         await Supabase.instance.client.auth.signOut();
       }
     } catch (_) {
-      if (mounted) setState(() {
-        accountAllowed = true;
-        accountStatusReady = true;
-      });
+      if (mounted) {
+        setState(() {
+          accountAllowed = true;
+          accountStatusReady = true;
+        });
+      }
     }
   }
 
