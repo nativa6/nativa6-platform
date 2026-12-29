@@ -734,20 +734,12 @@ class _Nativa6AdminWalletPageState extends State<Nativa6AdminWalletPage> {
     }
     setState(() { loading = true; target = null; error = null; });
     try {
-      final profile = await db.from('profiles')
-          .select('id,public_id,username,display_name')
-          .eq('public_id', id).eq('is_active', true).maybeSingle();
-      if (profile == null) throw Exception('Não existe uma conta ativa com esse ID.');
-      final wallet = await db.from('wallets')
-          .select('balance,diamonds').eq('user_id', profile['id']).maybeSingle();
-      if (!mounted) return;
-      setState(() {
-        target = {
-          ...Map<String, dynamic>.from(profile),
-          'balance': wallet?['balance'] ?? 0,
-          'diamonds': wallet?['diamonds'] ?? 0,
-        };
+      final result = await db.rpc('admin_get_wallet_by_public_id', params: {
+        'p_target_public_id': id,
       });
+      if (result == null) throw Exception('Não existe uma conta ativa com esse ID.');
+      if (!mounted) return;
+      setState(() => target = Map<String, dynamic>.from(result as Map));
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
