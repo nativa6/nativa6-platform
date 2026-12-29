@@ -371,12 +371,24 @@ class RoomsPage extends StatefulWidget {
 class _RoomsPageState extends State<RoomsPage> {
   Future<List<Map<String, dynamic>>> load() async {
     final db = Supabase.instance.client;
-    await db.rpc('get_or_create_personal_room');
     final rows = await db.from('rooms')
       .select('id, owner_id, name, description, cover_url, is_live, room_kind, is_locked, chair_count, profiles!rooms_owner_id_fkey(username)')
       .eq('is_archived', false)
       .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> _createPersonalRoom() async {
+    try {
+      await Supabase.instance.client.rpc('get_or_create_personal_room');
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível criar sua sala: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -390,9 +402,34 @@ class _RoomsPageState extends State<RoomsPage> {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError) return Center(child: Text('Erro ao carregar salas: ${snapshot.error}'));
         final rooms = snapshot.data ?? [];
-        if (rooms.isEmpty) return const Center(child: Text('Nenhuma sala criada ainda.'));
-        return ListView.builder(itemCount: rooms.length, itemBuilder: (context, index) {
-          final room = rooms[index];
+        final uid = Supabase.instance.client.auth.currentUser!.id;
+        final hasPersonalRoom = rooms.any((room) =>
+          room['owner_id'] == uid && room['room_kind'] == 'personal');
+        return ListView.builder(
+          itemCount: rooms.length + (hasPersonalRoom ? 0 : 1),
+          itemBuilder: (context, index) {
+          if (!hasPersonalRoom && index == 0) {
+            return Card(
+              margin: const EdgeInsets.all(12),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.meeting_room_outlined, color: violet, size: 34),
+                  const SizedBox(height: 10),
+                  Text('Vamos criar sua sala?', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 6),
+                  const Text('Tenha seu próprio espaço para conversar, receber pessoas e usar as cadeiras de voz.'),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _createPersonalRoom,
+                    icon: const Icon(Icons.add_home_work_outlined),
+                    label: const Text('Criar minha sala'),
+                  ),
+                ]),
+              ),
+            );
+          }
+          final room = rooms[index - (hasPersonalRoom ? 0 : 1)];
           return Card(child: ListTile(
             leading: room['cover_url'] == null ? const CircleAvatar(child: Icon(Icons.forum_rounded)) : CircleAvatar(backgroundImage: NetworkImage(room['cover_url'].toString())),
             title: Text(room['name'].toString()),
@@ -486,7 +523,22 @@ class RoomChatPage extends StatefulWidget {
 
 class _RoomChatPageState extends State<RoomChatPage> {
   final controller = TextEditingController();
+  final picker = ImagePicker();
   bool busy = false;
+  late Future<List<Map<String, dynamic>>> _messagesFuture;
+  RealtimeChannel? _roomChannel;
+  final List<String> _activity = [];
+  String _roomName = '';
+  String? _roomCoverUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _roomName = widget.roomName;
+    _messagesFuture = load();
+    _loadRoomMetadata();
+    _subscribeToRoom();
+  }
 
   Future<List<Map<String, dynamic>>> load() async {
     final rows = await Supabase.instance.client.from('messages')
@@ -494,6 +546,156 @@ class _RoomChatPageState extends State<RoomChatPage> {
       .eq('room_id', widget.roomId)
       .order('created_at');
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+
+  void _subscribeToRoom() {
+    final channel = Supabase.instance.client.channel('nativa6-room-${widget.roomId}');
+    channel
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'messages',
+        filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'room_id', value: widget.roomId),
+        callback: (_) {
+          if (mounted) setState(() => _messagesFuture = load());
+        },
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'room_members',
+        filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'room_id', value: widget.roomId),
+        callback: _handleMemberChange,
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.update,
+        schema: 'public',
+        table: 'rooms',
+        filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: widget.roomId),
+        callback: (payload) {
+          if (!mounted || payload.newRecord.isEmpty) return;
+          setState(() {
+            _roomName = (payload.newRecord['name'] ?? _roomName).toString();
+            _roomCoverUrl = payload.newRecord['cover_url']?.toString();
+          });
+        },
+      )
+      .subscribe();
+    _roomChannel = channel;
+  }
+
+  Future<void> _handleMemberChange(PostgresChangePayload payload) async {
+    final current = payload.newRecord;
+    final previous = payload.oldRecord;
+    final entering = payload.eventType == PostgresChangeEvent.insert ||
+      (previous['left_at'] != null && current['left_at'] == null);
+    final leaving = payload.eventType == PostgresChangeEvent.update &&
+      previous['left_at'] == null && current['left_at'] != null;
+    if (!entering && !leaving) return;
+    final userId = (current['user_id'] ?? previous['user_id'])?.toString();
+    if (userId == null) return;
+    var username = 'Uma pessoa';
+    try {
+      final profile = await Supabase.instance.client.from('profiles')
+        .select('username,display_name').eq('id', userId).maybeSingle();
+      username = (profile?['display_name'] ?? profile?['username'] ?? username).toString();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _activity.insert(0, entering ? '$username entrou na sala' : '$username saiu da sala');
+      if (_activity.length > 12) _activity.removeRange(12, _activity.length);
+    });
+  }
+
+  Future<void> _loadRoomMetadata() async {
+    try {
+      final row = await Supabase.instance.client.from('rooms')
+        .select('name,cover_url').eq('id', widget.roomId).maybeSingle();
+      if (!mounted || row == null) return;
+      setState(() {
+        _roomName = (row['name'] ?? _roomName).toString();
+        _roomCoverUrl = row['cover_url']?.toString();
+      });
+    } catch (_) {}
+  }
+
+  Future<bool> isRoomOwner() async {
+    final row = await Supabase.instance.client.from('rooms')
+      .select('owner_id').eq('id', widget.roomId).maybeSingle();
+    return row?['owner_id'] == Supabase.instance.client.auth.currentUser!.id;
+  }
+
+  Future<void> editRoom() async {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser!.id;
+    final current = await db.from('rooms').select('name,cover_url')
+      .eq('id', widget.roomId).eq('owner_id', uid).maybeSingle();
+    if (current == null || !mounted) return;
+    final nameController = TextEditingController(text: (current['name'] ?? '').toString());
+    XFile? selectedPhoto;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: const Text('Editar minha sala'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nameController, maxLength: 50,
+              decoration: const InputDecoration(labelText: 'Nome da sala')),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final photo = await picker.pickImage(source: ImageSource.gallery,
+                  maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
+                if (photo != null) updateDialog(() => selectedPhoto = photo);
+              },
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(selectedPhoto?.name ?? 'Alterar foto da sala'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Salvar')),
+          ],
+        ),
+      ),
+    );
+    final newName = nameController.text.trim();
+    nameController.dispose();
+    if (confirmed != true) return;
+    if (newName.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe um nome para a sala.')));
+      return;
+    }
+    try {
+      String? coverUrl = current['cover_url']?.toString();
+      if (selectedPhoto != null) {
+        final bytes = await selectedPhoto!.readAsBytes();
+        if (bytes.length > 10 * 1024 * 1024) throw Exception('A foto deve ter até 10 MB.');
+        final ext = selectedPhoto!.name.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'webp'].contains(ext)) {
+          throw Exception('Formato inválido. Use JPG, PNG ou WEBP.');
+        }
+        final path = '$uid/${widget.roomId}/${DateTime.now().microsecondsSinceEpoch}.$ext';
+        await db.storage.from('room-covers').uploadBinary(path, bytes,
+          fileOptions: FileOptions(upsert: true, contentType:
+            ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+        coverUrl = db.storage.from('room-covers').getPublicUrl(path);
+      }
+      final saved = await db.from('rooms').update({
+        'name': newName,
+        'cover_url': coverUrl,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', widget.roomId).eq('owner_id', uid).select('id').maybeSingle();
+      if (saved == null) throw Exception('A sala não foi atualizada. Verifique se você é o proprietário.');
+      if (mounted) setState(() { _roomName = newName; _roomCoverUrl = coverUrl; });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sala atualizada com sucesso.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível atualizar a sala: $e')));
+    }
   }
 
   Future<bool> canManageRoom() async {
@@ -519,7 +721,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
     try {
       final count = await Supabase.instance.client.rpc('clear_room_messages', params: {'p_room_id': widget.roomId});
       if (mounted) {
-        setState(() {});
+        setState(() => _messagesFuture = load());
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$count mensagem(ns) apagada(s).')));
       }
     } catch (e) {
@@ -616,7 +818,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
         'content': content,
       });
       controller.clear();
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _messagesFuture = load());
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao enviar: $e')));
     } finally {
@@ -626,7 +828,8 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   @override
   void dispose() {
-    unawaited(Supabase.instance.client.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}).catchError((_) => null));
+    _roomChannel?.unsubscribe();
+    unawaited(Supabase.instance.client.rpc('leave_voice_room', params: {'p_room_id': widget.roomId}).then((_) {}).catchError((_) {}));
     controller.dispose();
     super.dispose();
   }
@@ -634,8 +837,22 @@ class _RoomChatPageState extends State<RoomChatPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.roomName),
+      title: Row(children: [
+        CircleAvatar(
+          radius: 17,
+          backgroundImage: _roomCoverUrl == null || _roomCoverUrl!.isEmpty ? null : NetworkImage(_roomCoverUrl!),
+          child: _roomCoverUrl == null || _roomCoverUrl!.isEmpty ? const Icon(Icons.forum_rounded, size: 18) : null,
+        ),
+        const SizedBox(width: 9),
+        Expanded(child: Text(_roomName, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]),
       actions: [
+        FutureBuilder<bool>(
+          future: isRoomOwner(),
+          builder: (context, snapshot) => snapshot.data == true
+            ? IconButton(tooltip: 'Editar nome e foto da sala', icon: const Icon(Icons.edit_outlined), onPressed: editRoom)
+            : const SizedBox.shrink(),
+        ),
         IconButton(
           tooltip: 'Jogos da sala',
           icon: const Icon(Icons.sports_esports),
@@ -661,9 +878,36 @@ class _RoomChatPageState extends State<RoomChatPage> {
       ],
     ),
     body: Column(children: [
-      VoiceRoomPage(roomId: widget.roomId, roomName: widget.roomName),
+      VoiceRoomPage(roomId: widget.roomId, roomName: _roomName),
+      Container(
+        height: 38,
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1425),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF6D43A8).withOpacity(.45)),
+        ),
+        child: _activity.isEmpty
+          ? const Row(children: [
+              Icon(Icons.people_alt_outlined, size: 16, color: Color(0xFFB78AFF)),
+              SizedBox(width: 8),
+              Text('A movimentação da sala aparecerá aqui.',
+                style: TextStyle(fontSize: 11, color: Colors.white60)),
+            ])
+          : ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _activity.length,
+              separatorBuilder: (_, _) => const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.circle, size: 4, color: Color(0xFFB78AFF)),
+              ),
+              itemBuilder: (context, index) => Center(child: Text(_activity[index],
+                style: const TextStyle(fontSize: 11, color: Color(0xFFE5D5FF)))),
+            ),
+      ),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: load(),
+        future: _messagesFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
           if (snapshot.hasError) return Center(child: Text('Erro: ${snapshot.error}'));

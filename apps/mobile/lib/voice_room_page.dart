@@ -13,8 +13,22 @@ class VoiceRoomPage extends StatefulWidget {
 class _VoiceRoomPageState extends State<VoiceRoomPage>{
   Room? _room; bool _connecting=false,_connected=false,_muted=true,_leaving=false,_canPublish=true; String? _error; int _chairs=8; Set<int> _lockedSeats=<int>{}; bool _canManageSeats=false;
   late Future<List<Map<String,dynamic>>> _members,_times,_contributors;
+  RealtimeChannel? _membersChannel;
   SupabaseClient get db=>Supabase.instance.client; String get uid=>db.auth.currentUser!.id;
-  @override void initState(){super.initState();_refresh();_connect();}
+  @override void initState(){
+    super.initState();
+    _refresh();
+    _connect();
+    final channel=db.channel('voice-room-members-${widget.roomId}');
+    channel.onPostgresChanges(
+      event:PostgresChangeEvent.all,
+      schema:'public',
+      table:'room_members',
+      filter:PostgresChangeFilter(type:PostgresChangeFilterType.eq,column:'room_id',value:widget.roomId),
+      callback:(_){if(mounted)setState(_refresh);},
+    ).subscribe();
+    _membersChannel=channel;
+  }
   void _refresh(){
     _members=db.from('room_members').select('user_id,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(username,avatar_url)').eq('room_id',widget.roomId).isFilter('left_at',null).order('joined_at');
     _times=_loadTimes();
@@ -160,7 +174,12 @@ class _VoiceRoomPageState extends State<VoiceRoomPage>{
   }
 
   Future<void> _leave() async{if(_leaving)return;_leaving=true;final room=_room;_room=null;if(room!=null)await room.disconnect();try{await db.rpc('leave_room_seat',params:{'p_room_id':widget.roomId});await db.rpc('set_room_microphone_muted',params:{'p_room_id':widget.roomId,'p_muted':true});}catch(_){}if(mounted)setState((){_connected=false;_muted=true;_leaving=false;});}
-  @override void dispose(){final room=_room;if(room!=null)unawaited(room.disconnect());super.dispose();}
+  @override void dispose(){
+    _membersChannel?.unsubscribe();
+    final room=_room;
+    if(room!=null)unawaited(room.disconnect());
+    super.dispose();
+  }
   String _duration(int n){final h=n~/3600,m=(n%3600)~/60;return h>0?'${h}h ${m}min':'${m}min';}
   Widget _ranking(Future<List<Map<String,dynamic>>> f,{required bool time})=>FutureBuilder<List<Map<String,dynamic>>>(future:f,builder:(c,s){
     if(s.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();if(s.hasError)return Text('Ranking indisponível: ${s.error}');
