@@ -1,6 +1,6 @@
 # Nativa6 — status das integrações
 
-Estado verificado em 28/12/2026. Dependência instalada ou função publicada não equivale, por si só, a teste ponta a ponta.
+Estado revisado em 29/12/2026. Dependência instalada ou função publicada não equivale, por si só, a teste ponta a ponta.
 
 ## Backend e banco
 - Projeto Supabase ativo: `gxjtqltkcfmuerngucba`.
@@ -30,6 +30,15 @@ Estado verificado em 28/12/2026. Dependência instalada ou função publicada n�
 ## Segurança e pendências
 - O advisor aponta proteção contra senhas vazadas desabilitada e funções `SECURITY DEFINER` expostas a usuários autenticados. Revisar cada função individualmente; não revogar em lote, pois algumas são operações legítimas do app.
 - A migração `20261228212144_index_uncovered_foreign_keys` adiciona índices às colunas de chaves estrangeiras que estavam sem cobertura.
-- O advisor aponta políticas RLS permissivas duplicadas em cinco tabelas; revisar/combinar sem ampliar acesso.
-- A proteção contra senhas vazadas deve ser habilitada nas configurações de Auth do painel Supabase, após revisar impacto sobre novas senhas.
+- Consulta SQL de auditoria em 29/12/2026: nenhuma tabela pública encontrada com RLS desabilitado e nenhuma duplicidade de políticas permissivas por tabela/ação. Isso não substitui testes de autorização por papel e por operação.
+- Permanecem alertas do Advisor sobre funções `SECURITY DEFINER`; revisar uma a uma, preservando as RPCs necessárias e suas verificações de autorização.
+- A proteção contra senhas vazadas continua desabilitada e deve ser avaliada nas configurações de Auth do Supabase.
 - Push, pagamentos e LiveKit precisam de testes ponta a ponta antes de considerar o app pronto para lançamento.
+
+
+## Identidade e assinatura Android
+- Nome exibido no launcher: `Nativa6` (definido no workflow que gera o projeto Android).
+- Application ID/namespace esperado: `com.nativa6.mobile`; o `google-services.json` contém o mesmo package name.
+- Build atual de CI continua sendo APK de depuração (`debug`), não um AAB de publicação assinado.
+- Não há keystore de publicação nem arquivo `key.properties` no repositório. Não colocar keystore ou senhas no Git.
+- O nome da marca no launcher não equivale a uma assinatura criptográfica. A assinatura de publicação depende de um keystore de lançamento estável, guardado fora do repositório e configurado como segredo no ambiente de build.
