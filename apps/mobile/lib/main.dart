@@ -420,6 +420,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   // Cinco áreas fixas: Descoberta, Publicações, Salas, Mensagens e Perfil.
   int tab = 0;
+  bool accountStatusReady = false;
+  bool accountAllowed = true;
   late final List<Widget> pages = [
     const SocialHubPage(initialTab: 0),
     const FeedPage(),
@@ -433,7 +435,29 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRemoteUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAccountStatus();
+      _checkRemoteUpdate();
+    });
+  }
+
+  Future<void> _checkAccountStatus() async {
+    try {
+      final allowed = await Supabase.instance.client.rpc('refresh_my_account_status');
+      if (!mounted) return;
+      setState(() {
+        accountAllowed = allowed == true;
+        accountStatusReady = true;
+      });
+      if (allowed != true) {
+        await Supabase.instance.client.auth.signOut();
+      }
+    } catch (_) {
+      if (mounted) setState(() {
+        accountAllowed = true;
+        accountStatusReady = true;
+      });
+    }
   }
 
   Future<void> _checkRemoteUpdate() async {
@@ -524,7 +548,11 @@ class _HomePageState extends State<HomePage> {
           ),
       ],
     ),
-    body: IndexedStack(index: pageIndex, children: pages),
+    body: !accountStatusReady
+        ? const Center(child: CircularProgressIndicator())
+        : !accountAllowed
+            ? const Center(child: Text('Esta conta está suspensa.'))
+            : IndexedStack(index: pageIndex, children: pages),
     bottomNavigationBar: NavigationBar(
       height: 72,
       selectedIndex: tab,
