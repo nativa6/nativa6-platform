@@ -76,7 +76,25 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
       .eq('user_id', db.auth.currentUser!.id)
       .eq('currency', 'diamonds').eq('type', 'credit')
       .order('created_at', ascending: false).limit(200);
-    return List<Map<String, dynamic>>.from(rows);
+    final result = List<Map<String, dynamic>>.from(rows);
+    final transferIds = result.map((row) => row['reference_id']?.toString() ?? '')
+      .where((value) => value.isNotEmpty).toList();
+    if (transferIds.isNotEmpty) {
+      final transfers = await db.from('gift_transfers')
+        .select('id,quantity,total_coins,gift_catalog!gift_transfers_gift_id_fkey(name,coin_price,diamond_reward)')
+        .inFilter('id', transferIds);
+      final byId = {for (final row in List<Map<String, dynamic>>.from(transfers)) row['id'].toString(): row};
+      for (final row in result) {
+        final transfer = byId[row['reference_id']?.toString()];
+        if (transfer == null) continue;
+        final gift = transfer['gift_catalog'] as Map<String, dynamic>? ?? {};
+        final coinPrice = (gift['coin_price'] as num?)?.toDouble() ?? 0;
+        final diamondReward = (gift['diamond_reward'] as num?)?.toDouble() ?? 0;
+        row['gift_name'] = gift['name'];
+        row['earning_percent'] = coinPrice > 0 ? (diamondReward / coinPrice) * 100 : null;
+      }
+    }
+    return result;
   }
 
   @override
@@ -109,7 +127,7 @@ class _Nativa6EarningsPageState extends State<Nativa6EarningsPage> {
               trailing: Text('+ \${row['amount'] ?? 0}'),
             );
           }),
-          const Padding(padding: EdgeInsets.all(12), child: Text('A porcentagem de repasse será exibida quando cada lançamento estiver vinculado ao presente e à regra de comissão correspondente.', style: TextStyle(color: Colors.white60, fontSize: 12))),
+          const Padding(padding: EdgeInsets.all(12), child: Text('Os lançamentos antigos, anteriores ao vínculo com o presente, podem não apresentar o percentual.', style: TextStyle(color: Colors.white60, fontSize: 12))),
         ]));
       },
     ),
