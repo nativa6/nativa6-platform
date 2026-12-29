@@ -87,7 +87,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
           .eq('id', widget.roomId).single();
       final rows = await db.from('room_members')
-          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active,cosmetic_id,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)))')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active,expires_at,cosmetic_id,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)))')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
@@ -486,8 +486,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           Text('$liveCount presentes', style: const TextStyle(color: Colors.white60, fontSize: 12)),
         ])),
         Expanded(child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 10, crossAxisSpacing: 8, childAspectRatio: .78),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: chairCount > 20 ? 6 : chairCount > 12 ? 5 : 4, mainAxisSpacing: 6, crossAxisSpacing: 6, childAspectRatio: 1.0),
           itemCount: chairCount,
           itemBuilder: (context, index) {
             final number = index + 1;
@@ -620,6 +621,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     if (equipped is List) {
       for (final raw in equipped) {
         if (raw is! Map || raw['is_active'] != true) continue;
+        final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
+        if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
         if (raw['slot'] == 'frame') frame = Map<String, dynamic>.from(raw);
         if (raw['slot'] == 'entry_effect') entryEffect = Map<String, dynamic>.from(raw);
       }
