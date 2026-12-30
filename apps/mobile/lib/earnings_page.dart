@@ -50,7 +50,10 @@ class _EarningsPageState extends State<EarningsPage>{
   }
 
   void _changePeriod(String value){
-    setState(()=>{_period=value,_data=_load()});
+    setState(() {
+      _period=value;
+      _data=_load();
+    });
   }
 
   String _periodLabel()=>_period=='7d'?'Últimos 7 dias':_period=='30d'?'Últimos 30 dias':'Hoje';
