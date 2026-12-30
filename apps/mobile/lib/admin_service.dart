@@ -48,10 +48,17 @@ class AdminService {
   Future<void> closeRoom(String id) async {await _db.rpc('admin_close_room',params:{'p_room_id':id});}
   Future<void> removeRoomMember(String roomId,String userId) async {await _db.rpc('admin_remove_room_member',params:{'p_room_id':roomId,'p_target_user_id':userId});}
   Future<void> deleteRoomMessage(String id) async {await _db.rpc('admin_delete_room_message',params:{'p_message_id':id});}
+  Future<List<Map<String,dynamic>>> roomMembers(String roomId) async {
+    return List<Map<String,dynamic>>.from(await _db.rpc(
+      'admin_list_room_members', params:{'p_room_id':roomId},
+    ));
+  }
+  Future<List<Map<String,dynamic>>> roomMessages(String roomId,{int limit=50}) async {
+    return List<Map<String,dynamic>>.from(await _db.rpc(
+      'admin_list_room_messages', params:{'p_room_id':roomId,'p_limit':limit},
+    ));
+  }
   Future<void> reviewCover(String id,bool approve) async {await _db.rpc('review_room_cover_request',params:{'p_request_id':id,'p_approve':approve});}
-  Future<void> grantCosmetic(String cosmeticId,int publicId) async {await _db.rpc('grant_cosmetic_to_user',params:{'p_cosmetic_id':cosmeticId,'p_target_public_id':publicId});}
-  Future<void> grantGift(String giftId,int publicId,int quantity) async {await _db.rpc('admin_grant_virtual_gift',params:{'p_gift_id':giftId,'p_target_public_id':publicId,'p_quantity':quantity});}
-
   Future<String> saveGift({String? id, required String name, required int coinPrice, required int diamondReward, String? assetUrl, String? animationKey, required bool isActive}) async {
     if (await currentRole() != 'admin') throw StateError('Somente o administrador oficial pode editar presentes.');
     final result = await _db.rpc('admin_save_gift_catalog', params: {'p_gift_id': id, 'p_name': name.trim(), 'p_coin_price': coinPrice, 'p_diamond_reward': diamondReward, 'p_asset_url': assetUrl, 'p_animation_key': animationKey, 'p_is_active': isActive});
