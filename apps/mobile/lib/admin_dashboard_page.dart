@@ -141,13 +141,142 @@ class _WalletTabState extends State<_WalletTab>{
     FilledButton(onPressed:()=>widget.act(()=>widget.service.adjustWallet(int.parse(id.text),int.parse(amount.text),operation,currency,reason.text)),child:const Text('Aplicar ajuste administrativo'))
   ]);
 }
-class _CatalogTab extends StatelessWidget{
-  const _CatalogTab({required this.service,required this.act});final AdminService service;final AdminAction act;
-  @override Widget build(BuildContext context)=>ListView(children:[
-    const ListTile(title:Text('Presentes')),
-    FutureBuilder(future:service.gifts(),builder:(c,s)=>Column(children:(s.data??[]).map((x)=>SwitchListTile(title:Text(x['name'].toString()),value:x['is_active']==true,onChanged:(v)=>act(()=>service.setGiftActive(x['id'].toString(),v)))).toList())),
-    const Divider(),const ListTile(title:Text('Cosméticos e molduras')),
-    FutureBuilder(future:service.cosmetics(),builder:(c,s)=>Column(children:(s.data??[]).map((x)=>SwitchListTile(title:Text(x['name'].toString()),value:x['is_active']==true,onChanged:(v)=>act(()=>service.setCosmeticActive(x['id'].toString(),v)))).toList()))
+class _CatalogTab extends StatefulWidget {
+  const _CatalogTab({required this.service, required this.act});
+  final AdminService service;
+  final AdminAction act;
+  @override State<_CatalogTab> createState() => _CatalogTabState();
+}
+
+class _CatalogTabState extends State<_CatalogTab> {
+  Future<void> _giftForm([Map<String, dynamic>? gift]) async {
+    final name=TextEditingController(text:gift?['name']?.toString()??'');
+    final price=TextEditingController(text:gift?['coin_price']?.toString()??'1');
+    final diamonds=TextEditingController(text:gift?['diamond_reward']?.toString()??'0');
+    final asset=TextEditingController(text:gift?['asset_url']?.toString()??'');
+    final animation=TextEditingController(text:gift?['animation_key']?.toString()??'');
+    bool active=gift?['is_active']==true;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(
+      title:Text(gift==null?'Cadastrar presente':'Editar presente'),
+      content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,maxLength:80,decoration:const InputDecoration(labelText:'Nome')),
+        TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Preço em moedas')),
+        TextField(controller:diamonds,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Diamantes recebidos')),
+        TextField(controller:asset,decoration:const InputDecoration(labelText:'URL do recurso (opcional)')),
+        TextField(controller:animation,decoration:const InputDecoration(labelText:'Chave da animação (opcional)')),
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Ativo no catálogo'),value:active,onChanged:(v)=>update(()=>active=v)),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Salvar'))],
+    )));
+    if(ok==true){
+      final p=int.tryParse(price.text),d=int.tryParse(diamonds.text);
+      if(name.text.trim().isEmpty||p==null||p<1||d==null||d<0){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Confira nome, preço e recompensa.')));
+      }else{
+        await widget.act(()=>widget.service.saveGift(id:gift?['id']?.toString(),name:name.text,coinPrice:p,diamondReward:d,assetUrl:asset.text.trim().isEmpty?null:asset.text.trim(),animationKey:animation.text.trim().isEmpty?null:animation.text.trim(),isActive:active));
+      }
+    }
+    name.dispose();price.dispose();diamonds.dispose();asset.dispose();animation.dispose();
+  }
+
+  Future<void> _cosmeticForm([Map<String,dynamic>? item]) async {
+    final name=TextEditingController(text:item?['name']?.toString()??'');
+    final description=TextEditingController(text:item?['description']?.toString()??'');
+    final asset=TextEditingController(text:item?['asset_url']?.toString()??'');
+    final animation=TextEditingController(text:item?['animation_key']?.toString()??'');
+    String slot=item?['slot']?.toString()??'frame';
+    bool active=item?['is_active']==true;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(
+      title:Text(item==null?'Publicar cosmético':'Editar cosmético'),
+      content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,maxLength:80,decoration:const InputDecoration(labelText:'Nome')),
+        DropdownButtonFormField<String>(value:slot,decoration:const InputDecoration(labelText:'Categoria'),items:const[
+          DropdownMenuItem(value:'frame',child:Text('Moldura')),DropdownMenuItem(value:'entry_effect',child:Text('Efeito de entrada')),
+          DropdownMenuItem(value:'profile_badge',child:Text('Emblema de perfil')),DropdownMenuItem(value:'banner',child:Text('Banner')),
+        ],onChanged:(v)=>update(()=>slot=v??'frame')),
+        TextField(controller:description,maxLines:2,decoration:const InputDecoration(labelText:'Descrição')),
+        TextField(controller:asset,decoration:const InputDecoration(labelText:'URL pública do arquivo em /cosmetics/')),
+        TextField(controller:animation,decoration:const InputDecoration(labelText:'Chave da animação (opcional)')),
+        if(item!=null)SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Ativo no catálogo'),value:active,onChanged:(v)=>update(()=>active=v)),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Salvar'))],
+    )));
+    if(ok==true){
+      if(name.text.trim().isEmpty||asset.text.trim().isEmpty){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Informe nome e URL do arquivo.')));
+      }else{
+        await widget.act(() async {
+          if(item==null){
+            await widget.service.publishCosmetic(name:name.text,slot:slot,description:description.text,assetUrl:asset.text,animationKey:animation.text.trim().isEmpty?null:animation.text.trim());
+          }else{
+            await widget.service.updateCosmetic(item['id'].toString(),{'name':name.text.trim(),'slot':slot,'description':description.text.trim(),'asset_url':asset.text.trim(),'animation_key':animation.text.trim().isEmpty?null:animation.text.trim(),'is_active':active});
+          }
+        });
+      }
+    }
+    name.dispose();description.dispose();asset.dispose();animation.dispose();
+  }
+
+  Future<void> _grant(Map<String,dynamic> item,{required bool cosmetic}) async {
+    final publicId=TextEditingController();
+    final quantity=TextEditingController(text:'1');
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(cosmetic?'Distribuir cosmético':'Distribuir presente'),
+      content:SizedBox(width:360,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('Item: '+(item['name']?.toString()??'')),
+        TextField(controller:publicId,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ID público do usuário')),
+        if(!cosmetic)TextField(controller:quantity,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantidade (1 a 100)')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Distribuir'))],
+    ));
+    if(ok==true){
+      final id=int.tryParse(publicId.text),count=int.tryParse(quantity.text);
+      if(id==null||id<1||(!cosmetic&&(count==null||count<1||count>100))){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ID ou quantidade inválida.')));
+      }else{
+        await widget.act(() async {
+          if(cosmetic){await widget.service.grantCosmetic(item['id'].toString(),id);}
+          else{await widget.service.grantGift(item['id'].toString(),id,count!);}
+        });
+      }
+    }
+    publicId.dispose();quantity.dispose();
+  }
+
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    Row(children:[const Expanded(child:Text('Presentes',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17))),FilledButton.tonalIcon(onPressed:()=>_giftForm(),icon:const Icon(Icons.add),label:const Text('Novo presente'))]),
+    FutureBuilder<List<Map<String,dynamic>>>(future:widget.service.gifts(),builder:(context,s){
+      if(s.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+      if(s.hasError)return Text('Falha ao carregar presentes: '+s.error.toString());
+      final gifts=s.data??[];
+      if(gifts.isEmpty)return const ListTile(title:Text('Nenhum presente cadastrado.'));
+      return Column(children:gifts.map((gift)=>Card(color:const Color(0xFF171020),child:ListTile(
+        title:Text(gift['name']?.toString()??'Presente'),
+        subtitle:Text((gift['coin_price'].toString())+' moedas • '+gift['diamond_reward'].toString()+' diamantes • '+(gift['is_active']==true?'Ativo':'Inativo')),
+        trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+          IconButton(tooltip:'Distribuir',onPressed:()=>_grant(gift,cosmetic:false),icon:const Icon(Icons.card_giftcard)),
+          IconButton(tooltip:'Editar',onPressed:()=>_giftForm(gift),icon:const Icon(Icons.edit_outlined)),
+          Switch(value:gift['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setGiftActive(gift['id'].toString(),v))),
+        ]),
+      )).toList());
+    }),
+    const Divider(height:32),
+    Row(children:[const Expanded(child:Text('Cosméticos e molduras',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17))),FilledButton.tonalIcon(onPressed:()=>_cosmeticForm(),icon:const Icon(Icons.add),label:const Text('Novo cosmético'))]),
+    FutureBuilder<List<Map<String,dynamic>>>(future:widget.service.cosmetics(),builder:(context,s){
+      if(s.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+      if(s.hasError)return Text('Falha ao carregar cosméticos: '+s.error.toString());
+      final items=s.data??[];
+      if(items.isEmpty)return const ListTile(title:Text('Nenhum cosmético cadastrado.'));
+      return Column(children:items.map((item)=>Card(color:const Color(0xFF171020),child:ListTile(
+        title:Text(item['name']?.toString()??'Cosmético'),
+        subtitle:Text(item['slot'].toString()+' • '+(item['is_active']==true?'Ativo':'Inativo')),
+        trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+          IconButton(tooltip:'Distribuir',onPressed:()=>_grant(item,cosmetic:true),icon:const Icon(Icons.redeem_outlined)),
+          IconButton(tooltip:'Editar',onPressed:()=>_cosmeticForm(item),icon:const Icon(Icons.edit_outlined)),
+          Switch(value:item['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setCosmeticActive(item['id'].toString(),v))),
+        ]),
+      )).toList());
+    }),
   ]);
 }
 class _RoomsTab extends StatelessWidget{

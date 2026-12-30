@@ -51,6 +51,33 @@ class AdminService {
   Future<void> reviewCover(String id,bool approve) async {await _db.rpc('review_room_cover_request',params:{'p_request_id':id,'p_approve':approve});}
   Future<void> grantCosmetic(String cosmeticId,int publicId) async {await _db.rpc('grant_cosmetic_to_user',params:{'p_cosmetic_id':cosmeticId,'p_target_public_id':publicId});}
   Future<void> grantGift(String giftId,int publicId,int quantity) async {await _db.rpc('admin_grant_virtual_gift',params:{'p_gift_id':giftId,'p_target_public_id':publicId,'p_quantity':quantity});}
-  Future<void> setGiftActive(String id,bool active) async {await _db.from('gift_catalog').update({'is_active':active}).eq('id',id);}
-  Future<void> setCosmeticActive(String id,bool active) async {await _db.from('cosmetic_catalog').update({'is_active':active}).eq('id',id);}
+
+  Future<String> saveGift({String? id, required String name, required int coinPrice, required int diamondReward, String? assetUrl, String? animationKey, required bool isActive}) async {
+    if (await currentRole() != 'admin') throw StateError('Somente o administrador oficial pode editar presentes.');
+    final result = await _db.rpc('admin_save_gift_catalog', params: {'p_gift_id': id, 'p_name': name.trim(), 'p_coin_price': coinPrice, 'p_diamond_reward': diamondReward, 'p_asset_url': assetUrl, 'p_animation_key': animationKey, 'p_is_active': isActive});
+    return result.toString();
+  }
+  Future<String> publishCosmetic({required String name, required String slot, required String description, required String assetUrl, String? animationKey}) async {
+    if (await currentRole() != 'admin') throw StateError('Somente o administrador oficial pode publicar cosméticos.');
+    final result = await _db.rpc('publish_cosmetic', params: {'p_name': name.trim(), 'p_slot': slot, 'p_description': description.trim(), 'p_asset_url': assetUrl.trim(), 'p_animation_key': animationKey, 'p_metadata': <String, dynamic>{}, 'p_grant_to_all': false});
+    return result.toString();
+  }
+  Future<void> updateCosmetic(String id, Map<String, dynamic> changes) async {
+    if (await currentRole() != 'admin') throw StateError('Somente o administrador oficial pode editar cosméticos.');
+    const allowed = {'name', 'slot', 'description', 'asset_url', 'animation_key', 'is_active'};
+    if (changes.keys.any((key) => !allowed.contains(key))) throw ArgumentError('Campo de cosmético não permitido.');
+    await _db.from('cosmetic_catalog').update({...changes, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', id);
+  }
+  Future<void> grantCosmetic(String cosmeticId, int publicId) async {
+    if (await currentRole() != 'admin') throw StateError('Operação exclusiva do administrador oficial.');
+    await _db.rpc('grant_cosmetic_to_user', params: {'p_cosmetic_id': cosmeticId, 'p_target_public_id': publicId});
+  }
+  Future<void> grantGift(String giftId, int publicId, int quantity) async {
+    if (await currentRole() != 'admin') throw StateError('Operação exclusiva do administrador oficial.');
+    await _db.rpc('admin_grant_virtual_gift', params: {'p_gift_id': giftId, 'p_target_public_id': publicId, 'p_quantity': quantity});
+  }
+  Future<void> setGiftActive(String id,bool active) async {
+    if (await currentRole() != 'admin') throw StateError('Acesso exclusivo do administrador oficial.');await _db.from('gift_catalog').update({'is_active':active}).eq('id',id);}
+  Future<void> setCosmeticActive(String id,bool active) async {
+    if (await currentRole() != 'admin') throw StateError('Acesso exclusivo do administrador oficial.');await _db.from('cosmetic_catalog').update({'is_active':active}).eq('id',id);}
 }
