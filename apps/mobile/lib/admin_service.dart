@@ -29,10 +29,19 @@ class AdminService {
     return {'users':active.length,'rooms':rooms.length,'gifts':gifts.length,'transactions':tx.length};
   }
   Future<void> adjustWallet(int publicId,int amount,String operation,String currency,String reason) async {await _db.rpc('admin_adjust_wallet',params:{'p_target_public_id':publicId,'p_amount':amount,'p_operation':operation,'p_currency':currency,'p_description':reason});}
-  Future<void> moderate(int publicId,String action,String reason) async {
+  Future<Map<String,dynamic>> userDetails(int publicId) async {
+    final result=await _db.rpc('admin_get_user_details',params:{'p_target_public_id':publicId});
+    return Map<String,dynamic>.from(result as Map);
+  }
+  Future<void> moderate(int publicId,String action,String reason,{DateTime? expiresAt,bool permanent=false}) async {
     final role=await currentRole();
-    if(role=='moderator') {await _db.rpc('moderator_set_user_moderation',params:{'p_target_public_id':publicId,'p_action':action,'p_reason':reason});}
-    else {await _db.rpc('admin_set_user_moderation',params:{'p_target_public_id':publicId,'p_action':action,'p_reason':reason,'p_permanent':true});}
+    if(role=='moderator'){
+      if(permanent) throw StateError('Moderadores não podem aplicar suspensão permanente.');
+      await _db.rpc('moderator_set_user_moderation',params:{'p_target_public_id':publicId,'p_action':action,'p_reason':reason,'p_expires_at':expiresAt?.toUtc().toIso8601String()});
+      return;
+    }
+    if(role!='admin') throw StateError('Acesso administrativo não autorizado.');
+    await _db.rpc('admin_set_user_moderation',params:{'p_target_public_id':publicId,'p_action':action,'p_expires_at':expiresAt?.toUtc().toIso8601String(),'p_permanent':permanent,'p_reason':reason});
   }
   Future<void> setRole(int publicId,String role) async {await _db.rpc('admin_set_user_role',params:{'p_target_public_id':publicId,'p_role':role});}
   Future<void> reviewReport(String id,bool resolve) async {await _db.rpc('admin_review_report',params:{'p_report_id':id,'p_resolve':resolve});}

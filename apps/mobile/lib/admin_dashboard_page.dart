@@ -52,11 +52,12 @@ class _UsersTabState extends State<_UsersTab>{
     Expanded(child:FutureBuilder(future:widget.service.users(query:_q.text),builder:(c,s){
       if(!s.hasData)return const Center(child:CircularProgressIndicator());
       return ListView(children:s.data!.map((u)=>Card(color:const Color(0xFF171020),child:ListTile(
+        onTap: () => _showUserDetails((u['public_id'] as num).toInt()),
         title:Text('${u['display_name']}  •  #${u['public_id']}'),
         subtitle:Text('@${u['username']} • ${u['is_active']==true?'Ativo':'Suspenso'}'),
         trailing:PopupMenuButton<String>(onSelected:(v){
           final id=(u['public_id'] as num).toInt();
-          if(v=='ban')widget.act(()=>widget.service.moderate(id,'account_ban','Ação de moderação'));
+          if(v=='ban')_applyAccountSuspension(id);
           if(v=='restore')widget.act(()=>widget.service.moderate(id,'lift_account_ban','Reativação administrativa'));
           if(v=='admin'&&widget.allowRoles)widget.act(()=>widget.service.setRole(id,'admin'));
           if(v=='moderator'&&widget.allowRoles)widget.act(()=>widget.service.setRole(id,'moderator'));
@@ -73,6 +74,54 @@ class _UsersTabState extends State<_UsersTab>{
       ))).toList());
     }))
   ]);
+
+  Future<void> _showUserDetails(int publicId) async {
+    try {
+      final result=await widget.service.userDetails(publicId);
+      if(!mounted)return;
+      final profile=Map<String,dynamic>.from(result['profile'] as Map);
+      final actions=List<Map<String,dynamic>>.from((result['moderation_actions'] as List? ?? []).map((x)=>Map<String,dynamic>.from(x as Map)));
+      String field(String key)=>profile[key]?.toString()??'Não informado';
+      await showDialog<void>(context:context,builder:(dialogContext)=>AlertDialog(
+        title:Text("${field('display_name')} • #${field('public_id')}"),
+        content:SizedBox(width:440,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(field('avatar_url')!='Não informado')Center(child:CircleAvatar(radius:38,backgroundImage:NetworkImage(field('avatar_url')))),
+          const SizedBox(height:12),Text('Usuário: @${field('username')}'),Text('Cargo: ${field('role')}'),Text('País: ${field('country')}'),
+          Text('Verificado: ${field('is_verified')}'),Text('Conta ativa: ${field('is_active')}'),Text('Biografia: ${field('bio')}'),Text('Cadastro: ${field('created_at')}'),
+          const Divider(height:26),const Text('Histórico de moderação',style:TextStyle(fontWeight:FontWeight.w800)),
+          if(actions.isEmpty)const Text('Nenhuma ação registrada.')
+          else ...actions.map((x)=>Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(x['action_type']?.toString()??'',style:const TextStyle(fontWeight:FontWeight.w700)),Text('Motivo: ${x['reason']??''}'),
+            Text('Permanente: ${x['is_permanent']??false}'),Text('Expira: ${x['expires_at']??'—'}'),Text('Revogada: ${x['revoked_at']??'—'}'),Text('Criada: ${x['created_at']??'—'}'),
+          ]))),
+        ]))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Fechar'))],
+      ));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha ao consultar perfil: $e')));}
+  }
+  Future<void> _applyAccountSuspension(int publicId) async {
+    final reason=TextEditingController();String duration='24h';bool permanent=false;
+    final selected=await showDialog<bool>(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(context,update)=>AlertDialog(
+      title:const Text('Suspender conta'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:reason,maxLength:500,decoration:const InputDecoration(labelText:'Motivo da suspensão')),
+        const SizedBox(height:12),
+        DropdownButtonFormField<String>(value:duration,decoration:const InputDecoration(labelText:'Duração'),items:const [
+          DropdownMenuItem(value:'1h',child:Text('1 hora')),DropdownMenuItem(value:'24h',child:Text('24 horas')),
+          DropdownMenuItem(value:'7d',child:Text('7 dias')),DropdownMenuItem(value:'30d',child:Text('30 dias')),
+        ],onChanged:permanent?null:(v)=>update(()=>duration=v??'24h')),
+        if(widget.allowRoles)CheckboxListTile(contentPadding:EdgeInsets.zero,title:const Text('Suspensão permanente'),value:permanent,onChanged:(v)=>update(()=>permanent=v??false)),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Confirmar suspensão'))],
+    )));
+    if(selected!=true){reason.dispose();return;}
+    final text=reason.text.trim();reason.dispose();
+    if(text.length<3){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Informe um motivo válido.')));return;}
+    DateTime? expiry;
+    if(!permanent){final now=DateTime.now();expiry=duration=='1h'?now.add(const Duration(hours:1)):duration=='7d'?now.add(const Duration(days:7)):duration=='30d'?now.add(const Duration(days:30)):now.add(const Duration(hours:24));}
+    await widget.act(()=>widget.service.moderate(publicId,'account_ban',text,expiresAt:expiry,permanent:permanent));
+  }
+
 }
 class _WalletTab extends StatefulWidget{
   const _WalletTab({required this.service,required this.act});final AdminService service;final AdminAction act;

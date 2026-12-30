@@ -2,6 +2,8 @@
 // Mantemos Material 3 para uma interface consistente entre plataformas.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -333,6 +335,9 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  Timer? _accountStatusTimer;
+  bool _refreshingAccountStatus = false;
+
   // Índices: Início, Salas, Criar (ação), Mensagens, Perfil e Mim.
   int tab = 0;
   late final List<Widget> pages = [
@@ -355,7 +360,23 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRemoteUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkRemoteUpdate();
+      _refreshAccountStatus();
+      _accountStatusTimer=Timer.periodic(const Duration(minutes:1),(_)=>_refreshAccountStatus());
+    });
+  }
+  Future<void> _refreshAccountStatus() async {
+    if(_refreshingAccountStatus)return;
+    final client=Supabase.instance.client;
+    if(client.auth.currentUser==null)return;
+    _refreshingAccountStatus=true;
+    try{
+      final allowed=await client.rpc('refresh_my_account_status');
+      if(allowed!=true&&mounted){_accountStatusTimer?.cancel();await client.auth.signOut();}
+    }catch(_){
+      // Falhas temporárias de conexão não encerram a sessão.
+    }finally{_refreshingAccountStatus=false;}
   }
 
   Future<void> _checkRemoteUpdate() async {
@@ -415,6 +436,9 @@ class _HomePageState extends State<HomePage> {
       // Uma falha na consulta de versão nunca deve impedir a abertura do aplicativo.
     }
   }
+
+  @override
+  void dispose(){_accountStatusTimer?.cancel();super.dispose();}
 
   Future<void> _openSocialSection(int initialTab, String title) async {
     await Navigator.push<void>(
