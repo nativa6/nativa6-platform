@@ -4,10 +4,9 @@ class AdminService {
   AdminService([SupabaseClient? client]):_db=client??Supabase.instance.client;
   final SupabaseClient _db;
   Future<String> currentRole() async {
-    final row=await _db.from('user_roles').select('role').eq('user_id',_db.auth.currentUser!.id).maybeSingle();
-    if(row!=null)return row['role'].toString();
-    final p=await _db.from('profiles').select('public_id,role').eq('id',_db.auth.currentUser!.id).single();
-    return p['public_id']==1?'admin':(p['role']?.toString()??'user');
+    final role = await _db.rpc('get_my_admin_role');
+    final value = role?.toString() ?? 'user';
+    return const {'admin', 'moderator'}.contains(value) ? value : 'user';
   }
   Future<List<Map<String,dynamic>>> users({String query=''}) async {
     var q=_db.from('profiles').select('id,public_id,username,display_name,avatar_url,is_active,role,created_at');
