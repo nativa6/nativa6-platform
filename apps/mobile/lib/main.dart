@@ -13,6 +13,9 @@ import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
+import 'messages_page.dart';
+import 'profile_hub_page.dart';
+import 'my_page.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -330,13 +333,14 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
+  // Índices: Início, Salas, Criar (ação), Mensagens, Perfil e Mim.
   int tab = 0;
   late final List<Widget> pages = [
     const FeedPage(),
     const RoomsPage(),
-    const SocialHubPage(initialTab: 2),
-    const ProfilePage(),
+    const MessagesPage(),
+    const ProfileHubPage(),
+    const MyPage(),
   ];
 
   int get pageIndex => switch (tab) {
@@ -344,6 +348,7 @@ class _HomePageState extends State<HomePage> {
     1 => 1,
     3 => 2,
     4 => 3,
+    5 => 4,
     _ => 0,
   };
 
@@ -476,8 +481,9 @@ class _HomePageState extends State<HomePage> {
   String get _title => switch (tab) {
     0 => 'Nativa6',
     1 => 'Salas de voz',
-    3 => 'Conversas',
+    3 => 'Mensagens',
     4 => 'Meu perfil',
+    5 => 'Mim',
     _ => 'Nativa6',
   };
 
@@ -535,6 +541,7 @@ class _HomePageState extends State<HomePage> {
         NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
         NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
         NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
+        NavigationDestination(icon: Icon(Icons.account_circle_outlined), selectedIcon: Icon(Icons.account_circle), label: 'Mim'),
       ],
     ),
   );
