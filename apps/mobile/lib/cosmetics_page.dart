@@ -502,9 +502,11 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                   });
                   if (!dialogContext.mounted) return;
                   Navigator.pop(dialogContext);
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Saldo atualizado para ${walletPreview!['display_name'] ?? walletPreview!['username'] ?? 'ID $publicId'}.'),
-                  ));
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('Saldo atualizado para ${walletPreview!['display_name'] ?? walletPreview!['username'] ?? 'ID $publicId'}.'),
+                    ));
+                  }
                 } catch (e) {
                   if (dialogContext.mounted) { setDialogState(() => saving = false); ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Falha ao alterar saldo: $e'))); }
                 }
