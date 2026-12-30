@@ -45,9 +45,11 @@ jobs:
               if count != 1:
                   raise SystemExit("Manifesto Android sem fechamento de activity; deep link não aplicado.")
           permissions = [
+              # Permissões explícitas no manifesto principal: também entram no APK release.
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
-              "android.permission.ACCESS_NETWORK_STATE",
               "android.permission.CHANGE_NETWORK_STATE",
               "android.permission.BLUETOOTH_CONNECT",
           ]
@@ -87,8 +89,18 @@ jobs:
           import re
           expected = "com.nativa6.mobile"
           manifest = Path("apps/mobile/android/app/src/main/AndroidManifest.xml")
-          if not manifest.exists() or 'android:label="Nativa6"' not in manifest.read_text():
+          if not manifest.exists():
+              raise SystemExit("Manifesto Android principal não foi gerado.")
+          manifest_text = manifest.read_text()
+          if 'android:label="Nativa6"' not in manifest_text:
               raise SystemExit("Nome exibido do aplicativo não está definido como Nativa6.")
+          required_permissions = (
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+          )
+          missing = [permission for permission in required_permissions if permission not in manifest_text]
+          if missing:
+              raise SystemExit("Permissões de rede ausentes no manifesto principal: " + ", ".join(missing))
           gradle_files = list(Path("apps/mobile/android/app").glob("build.gradle*"))
           if not gradle_files:
               raise SystemExit("Arquivo Gradle do app Android não encontrado.")
@@ -123,6 +135,8 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.nativa6.mobile'"
           "$AAPT" dump badging "$APK" | grep -F "application-label:'Nativa6'"
+          "$AAPT" dump permissions "$APK" | grep -F "uses-permission: name='android.permission.INTERNET'"
+          "$AAPT" dump permissions "$APK" | grep -F "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'"
           mkdir -p build/share
           cp "$APK" build/share/Nativa6-teste.apk
           sha256sum build/share/Nativa6-teste.apk
