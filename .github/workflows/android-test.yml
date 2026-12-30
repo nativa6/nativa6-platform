@@ -103,12 +103,47 @@ jobs:
         run: flutter pub get
       - name: Run repository quality gate
         run: bash scripts/quality_gate.sh
+      # APK universal de distribuição para testes externos. O modo release reduz
+      # o tamanho e evita entregar o pacote de depuração aos testadores.
+      - name: Build universal release APK
+        working-directory: apps/mobile
+        run: flutter build apk --release
+
+      - name: Verify shareable APK
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.nativa6.mobile'"
+          "$AAPT" dump badging "$APK" | grep -F "application-label:'Nativa6'"
+          mkdir -p build/share
+          cp "$APK" build/share/Nativa6-teste.apk
+          sha256sum build/share/Nativa6-teste.apk
+
+      - name: Upload shareable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nativa6-apk-para-compartilhar
+          path: apps/mobile/build/share/Nativa6-teste.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Mantém também o APK debug separado para diagnóstico interno.
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
-      - name: Upload test APK
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: nativa6-android-test
+          name: nativa6-android-debug-interno
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
