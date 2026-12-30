@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
@@ -221,7 +222,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
             icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.camera_alt)),
         ]),
         Text(age == null ? 'Complete sua data de nascimento' : age.toString() + ' anos'),
-      if (publicId != null) SelectableText('ID Nativa6: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (publicId != null)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            SelectableText('$publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+            IconButton(tooltip: 'Copiar ID', visualDensity: VisualDensity.compact,
+              onPressed: () { Clipboard.setData(ClipboardData(text: publicId.toString())); notice('ID copiado.'); },
+              icon: const Icon(Icons.copy, size: 17)),
+          ]),
         const Text('Sua data de nascimento não é exibida publicamente.', style: TextStyle(color: Colors.white60, fontSize: 11)),
         ])),
       ),
@@ -690,9 +697,12 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       future: publicIdFuture,
                       builder: (context, idSnapshot) {
                         final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
-                        return id == null
-                            ? const SizedBox.shrink()
-                            : Text('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.w600));
+                        return id == null ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
+                          SelectableText('$id', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          IconButton(tooltip: 'Copiar ID', visualDensity: VisualDensity.compact,
+                            onPressed: () { Clipboard.setData(ClipboardData(text: id.toString())); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ID copiado.'))); },
+                            icon: const Icon(Icons.copy, size: 16)),
+                        ]);
                       },
                     ),
                     const SizedBox(height: 16),

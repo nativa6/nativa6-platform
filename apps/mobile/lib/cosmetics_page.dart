@@ -434,7 +434,10 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
     final reason = TextEditingController();
     String currency = 'coins';
     String operation = 'credit';
-    bool saving = false;
+    bool saving = false, lookingUp = false;
+    Map<String, dynamic>? walletPreview;
+    String? lookupError;
+    int lookupSequence = 0;
     try {
       await showDialog<void>(
         context: context,
@@ -442,7 +445,35 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
           builder: (dialogContext, setDialogState) => AlertDialog(
             title: const Text('Gerenciar saldo de usuário'),
             content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: id, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ID público Nativa6')),
+              TextField(
+                controller: id, keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'ID da pessoa'),
+                onChanged: (raw) async {
+                  final sequence = ++lookupSequence;
+                  final publicId = int.tryParse(raw.trim());
+                  setDialogState(() { walletPreview = null; lookupError = null; lookingUp = publicId != null && publicId > 0; });
+                  if (publicId == null || publicId <= 0) return;
+                  try {
+                    final result = await db.rpc('admin_get_wallet_by_public_id', params: {'p_target_public_id': publicId});
+                    if (!dialogContext.mounted || sequence != lookupSequence || id.text.trim() != raw.trim()) return;
+                    setDialogState(() { walletPreview = Map<String, dynamic>.from(result as Map); lookingUp = false; });
+                  } catch (e) {
+                    if (!dialogContext.mounted || sequence != lookupSequence || id.text.trim() != raw.trim()) return;
+                    setDialogState(() { lookupError = e.toString().replaceFirst('Exception: ', ''); lookingUp = false; });
+                  }
+                },
+              ),
+              if (lookingUp) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator()),
+              if (walletPreview != null) ...[
+                const SizedBox(height: 10),
+                Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text((walletPreview!['display_name'] ?? walletPreview!['username'] ?? 'Conta encontrada').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text('Saldo: ${walletPreview!['balance'] ?? 0} moedas'),
+                  Text('Diamantes: ${walletPreview!['diamonds'] ?? 0}'),
+                ]))),
+              ],
+              if (lookupError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(lookupError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
               DropdownButtonFormField<String>(initialValue: currency, decoration: const InputDecoration(labelText: 'Tipo de saldo'),
                 items: const [DropdownMenuItem(value: 'coins', child: Text('Moedas')), DropdownMenuItem(value: 'diamonds', child: Text('Diamantes'))],
                 onChanged: saving ? null : (v) => setDialogState(() => currency = v ?? 'coins')),
@@ -458,29 +489,24 @@ class _Nativa6AdminPageState extends State<Nativa6AdminPage> {
                 final publicId = int.tryParse(id.text.trim());
                 final value = int.tryParse(amount.text.trim());
                 if (publicId == null || publicId <= 0 || value == null || value <= 0 || reason.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Informe ID, quantidade e motivo válidos.')));
-                  return;
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Informe ID, quantidade e motivo válidos.'))); return;
+                }
+                if (walletPreview == null || walletPreview!['public_id'] != publicId) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Digite um ID válido e aguarde o saldo da conta aparecer.'))); return;
                 }
                 setDialogState(() => saving = true);
                 try {
-                  final wallet = await db.rpc('admin_get_wallet_by_public_id', params: {'p_target_public_id': publicId});
                   await db.rpc('admin_adjust_wallet', params: {
-                    'p_target_public_id': publicId, 'p_amount': value,
-                    'p_operation': operation, 'p_currency': currency,
-                    'p_description': reason.text.trim(),
+                    'p_target_public_id': publicId, 'p_amount': value, 'p_operation': operation,
+                    'p_currency': currency, 'p_description': reason.text.trim(),
                   });
                   if (!dialogContext.mounted) return;
                   Navigator.pop(dialogContext);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text('Saldo atualizado para ${wallet['display_name'] ?? wallet['username'] ?? 'ID $publicId'}.'),
-                    ));
-                  }
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('Saldo atualizado para ${walletPreview!['display_name'] ?? walletPreview!['username'] ?? 'ID $publicId'}.'),
+                  ));
                 } catch (e) {
-                  if (dialogContext.mounted) {
-                    setDialogState(() => saving = false);
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Falha ao alterar saldo: $e')));
-                  }
+                  if (dialogContext.mounted) { setDialogState(() => saving = false); ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text('Falha ao alterar saldo: $e'))); }
                 }
               }, child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Confirmar')),
             ],
