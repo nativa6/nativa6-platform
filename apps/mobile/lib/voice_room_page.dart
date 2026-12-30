@@ -620,10 +620,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   }
 
   Future<void> openGiftShop() async {
-    final recipients = members.where((member) => member['user_id'] != myId).toList();
+    final recipients = members.toList();
     if (recipients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Aguarde alguém entrar na sala para enviar um presente.')),
+        const SnackBar(content: Text('Não há participantes disponíveis nesta sala.')),
       );
       return;
     }
@@ -663,6 +663,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       context,
       MaterialPageRoute(
         builder: (_) => GiftShopPage(
+          allowSelfGift: true,
           receiverId: selected['user_id'].toString(),
           receiverName: (profile['display_name'] ?? profile['username'] ?? 'Pessoa').toString(),
           roomId: widget.roomId,

@@ -130,8 +130,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
           .eq('room_id', widget.roomId).isFilter('left_at', null),
       ]);
       final gifts = List<Map<String, dynamic>>.from(results[0]);
-      final members = List<Map<String, dynamic>>.from(results[1])
-        .where((m) => m['user_id'] != db.auth.currentUser!.id).toList();
+      final members = List<Map<String, dynamic>>.from(results[1]);
       if (!mounted) return;
       if (gifts.isEmpty || members.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -147,7 +146,8 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
           gifts: gifts,
           members: members,
           onSend: (gift, receiverId, quantity) async {
-            await db.rpc('send_virtual_gift', params: {
+            await db.rpc('send_room_gift', params: {
+              'p_room_id': widget.roomId,
               'p_receiver_id': receiverId,
               'p_gift_id': gift['id'],
               'p_quantity': quantity,
@@ -159,7 +159,9 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
               'sender_id': db.auth.currentUser!.id,
               'room_id': widget.roomId,
               'type': 'text',
-              'content': '🎁 enviou ${quantity}x ${gift['name']} para $receiverName',
+              'content': receiverId == db.auth.currentUser!.id
+                  ? '🎁 ${quantity}x ${gift['name']} adicionado à própria mochila'
+                  : '🎁 enviou ${quantity}x ${gift['name']} para $receiverName',
             });
             if (mounted) {
               setState(() => future = loadMessages());

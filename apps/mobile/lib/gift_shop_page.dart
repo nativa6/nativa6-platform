@@ -54,11 +54,13 @@ class GiftShopPage extends StatefulWidget {
     required this.receiverId,
     required this.receiverName,
     this.roomId,
+    this.allowSelfGift = false,
   });
 
   final String receiverId;
   final String receiverName;
   final String? roomId;
+  final bool allowSelfGift;
 
   @override
   State<GiftShopPage> createState() => _GiftShopPageState();
@@ -160,7 +162,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
   }
 
   Future<void> send(Map<String, dynamic> gift) async {
-    if (widget.receiverId == db.auth.currentUser?.id) {
+    if (widget.receiverId == db.auth.currentUser?.id && !widget.allowSelfGift) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Escolha outra pessoa para enviar um presente.')),
       );
