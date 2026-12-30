@@ -25,14 +25,14 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> with SingleTick
         _UsersTab(service:_service,act:_act,allowRoles:true),
         _WalletTab(service:_service,act:_act),
         _CatalogTab(service:_service,act:_act),
-        _RoomsTab(service:_service,act:_act,allowClose:true),
+        _RoomsTab(service:_service,act:_act,allowClose:true,allowModeration:true),
         _ReportsTab(service:_service,act:_act),
         _AuditTab(service:_service),
         _RolesTab(service:_service,act:_act),
       ]:[
         _UsersTab(service:_service,act:_act,allowRoles:false),
         _UsersTab(service:_service,act:_act,allowRoles:false),
-        _RoomsTab(service:_service,act:_act,allowClose:false),
+        _RoomsTab(service:_service,act:_act,allowClose:false,allowModeration:true),
         _ReportsTab(service:_service,act:_act),
       ]))
     ]);
@@ -279,31 +279,179 @@ class _CatalogTabState extends State<_CatalogTab> {
     }),
   ]);
 }
-class _RoomsTab extends StatelessWidget{
-  const _RoomsTab({required this.service,required this.act,required this.allowClose});final AdminService service;final AdminAction act;final bool allowClose;
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
-    const Text('Salas ativas e solicitações de capa pendentes.'),
-    FutureBuilder(future:service.rooms(),builder:(c,s){
-      if(!s.hasData)return const Center(child:CircularProgressIndicator());
-      return Column(children:s.data!.map((room)=>Card(color:const Color(0xFF171020),child:ListTile(
-        title:Text(room['name'].toString()),subtitle:Text(room['is_live']==true?'Ao vivo':'Inativa'),
-        trailing:allowClose?IconButton(tooltip:'Fechar sala',icon:const Icon(Icons.meeting_room_outlined),onPressed:()=>act(()=>service.closeRoom(room['id'].toString()))):null,
-      ))).toList());
-    }),
-    if(allowClose)...[
-      const Divider(),const Text('Capas pendentes',style:TextStyle(fontWeight:FontWeight.w800)),
-      FutureBuilder(future:service.coverRequests(),builder:(c,s){
-        if(!s.hasData)return const Center(child:CircularProgressIndicator());
-        return Column(children:s.data!.map((request)=>ListTile(
-          title:Text('Solicitação ${request['id']}'),subtitle:Text('Sala: ${request['room_id']}'),
-          trailing:Wrap(children:[
-            IconButton(onPressed:()=>act(()=>service.reviewCover(request['id'].toString(),true)),icon:const Icon(Icons.check,color:Colors.green)),
-            IconButton(onPressed:()=>act(()=>service.reviewCover(request['id'].toString(),false)),icon:const Icon(Icons.close,color:Colors.redAccent)),
-          ]),
-        )).toList());
-      }),
+class _RoomsTab extends StatefulWidget {
+  const _RoomsTab({required this.service, required this.act, required this.allowClose, required this.allowModeration});
+  final AdminService service;
+  final AdminAction act;
+  final bool allowClose;
+  final bool allowModeration;
+  @override State<_RoomsTab> createState() => _RoomsTabState();
+}
+
+class _RoomsTabState extends State<_RoomsTab> {
+  Future<void> _manageRoom(Map<String, dynamic> room) async {
+    final roomId = room['id'].toString();
+    List<Map<String, dynamic>> members = [];
+    List<Map<String, dynamic>> messages = [];
+    bool loading = true;
+    String? error;
+    Future<void> load() async {
+      loading = true;
+      try {
+        final results = await Future.wait([
+          widget.service.roomMembers(roomId),
+          widget.service.roomMessages(roomId, limit: 50),
+        ]);
+        members = results[0];
+        messages = results[1];
+        error = null;
+      } catch (e) { error = e.toString(); }
+      loading = false;
+    }
+    await load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, update) => AlertDialog(
+          title: Text('Gerenciar sala: ${room['name']}'),
+          content: SizedBox(
+            width: 520, height: 520,
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : error != null
+                    ? Text('Falha ao carregar dados: $error')
+                    : ListView(children: [
+                        const Text('Participantes ativos', style: TextStyle(fontWeight: FontWeight.w800)),
+                        if (members.isEmpty) const ListTile(title: Text('Nenhum participante ativo.')),
+                        ...members.map((member) {
+                          final name = member['display_name'] ?? member['username'] ?? 'Usuário';
+                          return ListTile(
+                            title: Text('$name'),
+                            subtitle: Text('ID #${member['public_id'] ?? '—'} • ${member['room_role'] ?? 'participante'}'),
+                            trailing: IconButton(
+                              tooltip: 'Remover participante',
+                              icon: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
+                              onPressed: () async {
+                                final confirmed = await showDialog<bool>(
+                                  context: dialogContext,
+                                  builder: (cc) => AlertDialog(
+                                    title: const Text('Remover participante?'),
+                                    content: Text('Deseja remover $name desta sala?'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(cc, false), child: const Text('Cancelar')),
+                                      FilledButton(onPressed: () => Navigator.pop(cc, true), child: const Text('Remover')),
+                                    ],
+                                  ),
+                                );
+                                if (confirmed != true) return;
+                                await widget.act(() => widget.service.removeRoomMember(roomId, member['user_id'].toString()));
+                                await load();
+                                if (mounted) update(() {});
+                              },
+                            ),
+                          );
+                        }),
+                        const Divider(height: 28),
+                        const Text('Mensagens recentes', style: TextStyle(fontWeight: FontWeight.w800)),
+                        if (messages.isEmpty) const ListTile(title: Text('Nenhuma mensagem encontrada.')),
+                        ...messages.map((message) {
+                          final sender = message['sender_username'] ?? 'Usuário';
+                          final content = message['content']?.toString() ?? '';
+                          return ListTile(
+                            title: Text('@$sender'),
+                            subtitle: Text(content, maxLines: 3, overflow: TextOverflow.ellipsis),
+                            trailing: IconButton(
+                              tooltip: 'Apagar mensagem',
+                              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                              onPressed: () async {
+                                final confirmed = await showDialog<bool>(
+                                  context: dialogContext,
+                                  builder: (cc) => AlertDialog(
+                                    title: const Text('Apagar mensagem?'),
+                                    content: const Text('Esta ação não poderá ser desfeita.'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(cc, false), child: const Text('Cancelar')),
+                                      FilledButton(onPressed: () => Navigator.pop(cc, true), child: const Text('Apagar')),
+                                    ],
+                                  ),
+                                );
+                                if (confirmed != true) return;
+                                await widget.act(() => widget.service.deleteRoomMessage(message['message_id'].toString()));
+                                await load();
+                                if (mounted) update(() {});
+                              },
+                            ),
+                          );
+                        }),
+                      ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fechar'))],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(12),
+    children: [
+      const Text('Salas ativas e solicitações de capa pendentes.'),
+      FutureBuilder(
+        future: widget.service.rooms(),
+        builder: (c, s) {
+          if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (s.hasError) return Text('Falha ao carregar salas: ${s.error}');
+          final rooms = s.data ?? [];
+          return Column(children: rooms.map((room) => Card(
+            color: const Color(0xFF171020),
+            child: ListTile(
+              title: Text(room['name'].toString()),
+              subtitle: Text(room['is_live'] == true ? 'Ao vivo' : 'Inativa'),
+              trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                if (widget.allowModeration) IconButton(
+                  tooltip: 'Gerenciar participantes e mensagens',
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  onPressed: () => _manageRoom(room),
+                ),
+                if (widget.allowClose) IconButton(
+                  tooltip: 'Fechar sala',
+                  icon: const Icon(Icons.meeting_room_outlined),
+                  onPressed: () => widget.act(() => widget.service.closeRoom(room['id'].toString())),
+                ),
+              ]),
+            ),
+          )).toList());
+        },
+      ),
+      if (widget.allowClose) ...[
+        const Divider(),
+        const Text('Capas pendentes', style: TextStyle(fontWeight: FontWeight.w800)),
+        FutureBuilder(
+          future: widget.service.coverRequests(),
+          builder: (c, s) {
+            if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (s.hasError) return Text('Falha ao carregar solicitações: ${s.error}');
+            final requests = s.data ?? [];
+            return Column(children: requests.map((request) => ListTile(
+              title: Text('Solicitação ${request['id']}'),
+              subtitle: Text('Sala: ${request['room_id']}'),
+              trailing: Wrap(children: [
+                IconButton(
+                  onPressed: () => widget.act(() => widget.service.reviewCover(request['id'].toString(), true)),
+                  icon: const Icon(Icons.check, color: Colors.green),
+                ),
+                IconButton(
+                  onPressed: () => widget.act(() => widget.service.reviewCover(request['id'].toString(), false)),
+                  icon: const Icon(Icons.close, color: Colors.redAccent),
+                ),
+              ]),
+            )).toList());
+          },
+        ),
+      ],
     ],
-  ]);
+  );
 }
 class _ReportsTab extends StatelessWidget{
   const _ReportsTab({required this.service,required this.act});final AdminService service;final AdminAction act;
