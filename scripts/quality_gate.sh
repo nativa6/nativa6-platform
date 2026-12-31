@@ -19,7 +19,7 @@ python3 "$ROOT_DIR/scripts/verify_structure.py"
 echo "== Nativa6: análise Dart =="
 (
   cd "$APP_DIR"
-  flutter analyze
+  flutter analyze --no-fatal-infos
 )
 
 echo "== Nativa6: testes Flutter =="

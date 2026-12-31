@@ -106,7 +106,7 @@ class _UsersTabState extends State<_UsersTab>{
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:reason,maxLength:500,decoration:const InputDecoration(labelText:'Motivo da suspensão')),
         const SizedBox(height:12),
-        DropdownButtonFormField<String>(value:duration,decoration:const InputDecoration(labelText:'Duração'),items:const [
+        DropdownButtonFormField<String>(initialValue:duration,decoration:const InputDecoration(labelText:'Duração'),items:const [
           DropdownMenuItem(value:'1h',child:Text('1 hora')),DropdownMenuItem(value:'24h',child:Text('24 horas')),
           DropdownMenuItem(value:'7d',child:Text('7 dias')),DropdownMenuItem(value:'30d',child:Text('30 dias')),
         ],onChanged:permanent?null:(v)=>update(()=>duration=v??'24h')),
@@ -134,8 +134,8 @@ class _WalletTabState extends State<_WalletTab>{
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(14),children:[
     TextField(controller:id,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ID público do usuário')),
     TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantidade')),
-    DropdownButtonFormField<String>(value:operation,items:const [DropdownMenuItem(value:'credit',child:Text('Adicionar')),DropdownMenuItem(value:'debit',child:Text('Retirar'))],onChanged:(v)=>setState(()=>operation=v??'credit')),
-    DropdownButtonFormField<String>(value:currency,items:const [DropdownMenuItem(value:'coins',child:Text('Moedas')),DropdownMenuItem(value:'diamonds',child:Text('Diamantes'))],onChanged:(v)=>setState(()=>currency=v??'coins')),
+    DropdownButtonFormField<String>(initialValue:operation,items:const [DropdownMenuItem(value:'credit',child:Text('Adicionar')),DropdownMenuItem(value:'debit',child:Text('Retirar'))],onChanged:(v)=>setState(()=>operation=v??'credit')),
+    DropdownButtonFormField<String>(initialValue:currency,items:const [DropdownMenuItem(value:'coins',child:Text('Moedas')),DropdownMenuItem(value:'diamonds',child:Text('Diamantes'))],onChanged:(v)=>setState(()=>currency=v??'coins')),
     TextField(controller:reason,decoration:const InputDecoration(labelText:'Motivo obrigatório')),
     const SizedBox(height:12),
     FilledButton(onPressed:()=>widget.act(()=>widget.service.adjustWallet(int.parse(id.text),int.parse(amount.text),operation,currency,reason.text)),child:const Text('Aplicar ajuste administrativo'))
@@ -190,7 +190,7 @@ class _CatalogTabState extends State<_CatalogTab> {
       title:Text(item==null?'Publicar cosmético':'Editar cosmético'),
       content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,maxLength:80,decoration:const InputDecoration(labelText:'Nome')),
-        DropdownButtonFormField<String>(value:slot,decoration:const InputDecoration(labelText:'Categoria'),items:const[
+        DropdownButtonFormField<String>(initialValue:slot,decoration:const InputDecoration(labelText:'Categoria'),items:const[
           DropdownMenuItem(value:'frame',child:Text('Moldura')),DropdownMenuItem(value:'entry_effect',child:Text('Efeito de entrada')),
           DropdownMenuItem(value:'profile_badge',child:Text('Emblema de perfil')),DropdownMenuItem(value:'banner',child:Text('Banner')),
         ],onChanged:(v)=>update(()=>slot=v??'frame')),
@@ -223,7 +223,7 @@ class _CatalogTabState extends State<_CatalogTab> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(cosmetic?'Distribuir cosmético':'Distribuir presente'),
       content:SizedBox(width:360,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        Text('Item: '+(item['name']?.toString()??'')),
+        Text('Item: ${item['name']?.toString()??''}'),
         TextField(controller:publicId,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ID público do usuário')),
         if(!cosmetic)TextField(controller:quantity,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantidade (1 a 100)')),
       ])),
@@ -247,12 +247,12 @@ class _CatalogTabState extends State<_CatalogTab> {
     Row(children:[const Expanded(child:Text('Presentes',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17))),FilledButton.tonalIcon(onPressed:()=>_giftForm(),icon:const Icon(Icons.add),label:const Text('Novo presente'))]),
     FutureBuilder<List<Map<String,dynamic>>>(future:widget.service.gifts(),builder:(context,s){
       if(s.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
-      if(s.hasError)return Text('Falha ao carregar presentes: '+s.error.toString());
+      if(s.hasError)return Text('Falha ao carregar presentes: ${s.error}');
       final gifts=s.data??[];
       if(gifts.isEmpty)return const ListTile(title:Text('Nenhum presente cadastrado.'));
       return Column(children:gifts.map((gift)=>Card(color:const Color(0xFF171020),child:ListTile(
         title:Text(gift['name']?.toString()??'Presente'),
-        subtitle:Text((gift['coin_price'].toString())+' moedas • '+gift['diamond_reward'].toString()+' diamantes • '+(gift['is_active']==true?'Ativo':'Inativo')),
+        subtitle:Text('${gift['coin_price']} moedas • ${gift['diamond_reward']} diamantes • ${gift['is_active']==true?'Ativo':'Inativo'}'),
         trailing:Wrap(children:[
           IconButton(tooltip:'Distribuir',onPressed:()=>_grant(gift,cosmetic:false),icon:const Icon(Icons.card_giftcard)),
           IconButton(tooltip:'Editar',onPressed:()=>_giftForm(gift),icon:const Icon(Icons.edit_outlined)),
@@ -264,12 +264,12 @@ class _CatalogTabState extends State<_CatalogTab> {
     Row(children:[const Expanded(child:Text('Cosméticos e molduras',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17))),FilledButton.tonalIcon(onPressed:()=>_cosmeticForm(),icon:const Icon(Icons.add),label:const Text('Novo cosmético'))]),
     FutureBuilder<List<Map<String,dynamic>>>(future:widget.service.cosmetics(),builder:(context,s){
       if(s.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
-      if(s.hasError)return Text('Falha ao carregar cosméticos: '+s.error.toString());
+      if(s.hasError)return Text('Falha ao carregar cosméticos: ${s.error}');
       final items=s.data??[];
       if(items.isEmpty)return const ListTile(title:Text('Nenhum cosmético cadastrado.'));
       return Column(children:items.map((item)=>Card(color:const Color(0xFF171020),child:ListTile(
         title:Text(item['name']?.toString()??'Cosmético'),
-        subtitle:Text(item['slot'].toString()+' • '+(item['is_active']==true?'Ativo':'Inativo')),
+        subtitle:Text('${item['slot']} • ${item['is_active']==true?'Ativo':'Inativo'}'),
         trailing:Wrap(children:[
           IconButton(tooltip:'Distribuir',onPressed:()=>_grant(item,cosmetic:true),icon:const Icon(Icons.redeem_outlined)),
           IconButton(tooltip:'Editar',onPressed:()=>_cosmeticForm(item),icon:const Icon(Icons.edit_outlined)),

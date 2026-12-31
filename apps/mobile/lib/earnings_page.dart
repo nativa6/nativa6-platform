@@ -78,7 +78,7 @@ class _EarningsPageState extends State<EarningsPage>{
         onRefresh:()async{final next=_load();setState(()=>_data=next);await next;},
         child:ListView(padding:const EdgeInsets.all(14),children:[
           DropdownButtonFormField<String>(
-            value:_period,
+            initialValue:_period,
             decoration:const InputDecoration(labelText:'Período',border:OutlineInputBorder()),
             items:const[
               DropdownMenuItem(value:'today',child:Text('Hoje')),

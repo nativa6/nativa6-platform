@@ -215,7 +215,7 @@ class _DynamicsTabState extends State<_DynamicsTab> {
                   mediaUrl,
                   width: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox(
+                  errorBuilder: (_, _, _) => const SizedBox(
                     height: 90,
                     child: Center(
                       child: Icon(Icons.broken_image_outlined),
@@ -257,7 +257,7 @@ class _DynamicsTabState extends State<_DynamicsTab> {
           : Image.network(
               url,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(
+              errorBuilder: (_, _, _) => const ColoredBox(
                 color: Color(0xFF2A2035),
                 child: Center(child: Icon(Icons.broken_image_outlined)),
               ),
