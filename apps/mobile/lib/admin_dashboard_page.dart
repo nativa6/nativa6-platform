@@ -253,7 +253,7 @@ class _CatalogTabState extends State<_CatalogTab> {
       return Column(children:gifts.map((gift)=>Card(color:const Color(0xFF171020),child:ListTile(
         title:Text(gift['name']?.toString()??'Presente'),
         subtitle:Text((gift['coin_price'].toString())+' moedas • '+gift['diamond_reward'].toString()+' diamantes • '+(gift['is_active']==true?'Ativo':'Inativo')),
-        trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+        trailing:Wrap(children:[
           IconButton(tooltip:'Distribuir',onPressed:()=>_grant(gift,cosmetic:false),icon:const Icon(Icons.card_giftcard)),
           IconButton(tooltip:'Editar',onPressed:()=>_giftForm(gift),icon:const Icon(Icons.edit_outlined)),
           Switch(value:gift['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setGiftActive(gift['id'].toString(),v))),
@@ -270,7 +270,7 @@ class _CatalogTabState extends State<_CatalogTab> {
       return Column(children:items.map((item)=>Card(color:const Color(0xFF171020),child:ListTile(
         title:Text(item['name']?.toString()??'Cosmético'),
         subtitle:Text(item['slot'].toString()+' • '+(item['is_active']==true?'Ativo':'Inativo')),
-        trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+        trailing:Wrap(children:[
           IconButton(tooltip:'Distribuir',onPressed:()=>_grant(item,cosmetic:true),icon:const Icon(Icons.redeem_outlined)),
           IconButton(tooltip:'Editar',onPressed:()=>_cosmeticForm(item),icon:const Icon(Icons.edit_outlined)),
           Switch(value:item['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setCosmeticActive(item['id'].toString(),v))),
@@ -408,7 +408,7 @@ class _RoomsTabState extends State<_RoomsTab> {
             child: ListTile(
               title: Text(room['name'].toString()),
               subtitle: Text(room['is_live'] == true ? 'Ao vivo' : 'Inativa'),
-              trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+              trailing: Wrap(children: [
                 if (widget.allowModeration) IconButton(
                   tooltip: 'Gerenciar participantes e mensagens',
                   icon: const Icon(Icons.manage_accounts_outlined),
@@ -421,7 +421,7 @@ class _RoomsTabState extends State<_RoomsTab> {
                 ),
               ]),
             ),
-          ))).toList());
+          )).toList());
         },
       ),
       if (widget.allowClose) ...[
