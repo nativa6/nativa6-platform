@@ -258,7 +258,7 @@ class _CatalogTabState extends State<_CatalogTab> {
           IconButton(tooltip:'Editar',onPressed:()=>_giftForm(gift),icon:const Icon(Icons.edit_outlined)),
           Switch(value:gift['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setGiftActive(gift['id'].toString(),v))),
         ]),
-      )).toList());
+      ))).toList());
     }),
     const Divider(height:32),
     Row(children:[const Expanded(child:Text('Cosméticos e molduras',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17))),FilledButton.tonalIcon(onPressed:()=>_cosmeticForm(),icon:const Icon(Icons.add),label:const Text('Novo cosmético'))]),
@@ -275,7 +275,7 @@ class _CatalogTabState extends State<_CatalogTab> {
           IconButton(tooltip:'Editar',onPressed:()=>_cosmeticForm(item),icon:const Icon(Icons.edit_outlined)),
           Switch(value:item['is_active']==true,onChanged:(v)=>widget.act(()=>widget.service.setCosmeticActive(item['id'].toString(),v))),
         ]),
-      )).toList());
+      ))).toList());
     }),
   ]);
 }
@@ -421,7 +421,7 @@ class _RoomsTabState extends State<_RoomsTab> {
                 ),
               ]),
             ),
-          )).toList());
+          ))).toList());
         },
       ),
       if (widget.allowClose) ...[
