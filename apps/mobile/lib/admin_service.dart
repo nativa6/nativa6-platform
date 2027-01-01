@@ -58,6 +58,27 @@ class AdminService {
       'admin_list_room_messages', params:{'p_room_id':roomId,'p_limit':limit},
     ));
   }
+  Future<void> manageRoomBan({
+    required String roomId, required String targetUserId, required String action,
+    DateTime? expiresAt, bool permanent=false, String reason='Moderação da sala',
+  }) async {
+    if(await currentRole()!='admin') throw StateError('Somente o administrador oficial pode gerenciar bloqueios de sala.');
+    final normalizedAction=action.trim().toLowerCase();
+    if(normalizedAction!='ban'&&normalizedAction!='unban') throw ArgumentError('Ação de bloqueio inválida.');
+    final normalizedReason=reason.trim();
+    if(normalizedAction=='ban'&&(normalizedReason.length<3||normalizedReason.length>300)) throw ArgumentError('O motivo deve ter entre 3 e 300 caracteres.');
+    if(normalizedAction=='ban'&&!permanent&&(expiresAt==null||!expiresAt.isAfter(DateTime.now()))) throw ArgumentError('Informe uma data futura para o bloqueio temporário.');
+    await _db.rpc('manage_room_ban',params:{
+      'p_room_id':roomId,'p_target_user_id':targetUserId,'p_action':normalizedAction,
+      'p_expires_at':expiresAt?.toUtc().toIso8601String(),'p_permanent':permanent,'p_reason':normalizedReason,
+    });
+  }
+  Future<List<Map<String,dynamic>>> roomBans(String roomId) async {
+    if(await currentRole()!='admin') throw StateError('Somente o administrador oficial pode consultar os bloqueios da sala.');
+    final rows=await _db.from('room_bans').select('id,room_id,user_id,banned_by,reason,is_permanent,expires_at,revoked_at,created_at')
+      .eq('room_id',roomId).isFilter('revoked_at',null).order('created_at',ascending:false);
+    return List<Map<String,dynamic>>.from(rows);
+  }
   Future<void> reviewCover(String id,bool approve) async {await _db.rpc('review_room_cover_request',params:{'p_request_id':id,'p_approve':approve});}
   Future<String> saveGift({String? id, required String name, required int coinPrice, required int diamondReward, String? assetUrl, String? animationKey, required bool isActive}) async {
     if (await currentRole() != 'admin') throw StateError('Somente o administrador oficial pode editar presentes.');
