@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetic_frame.dart';
@@ -631,23 +629,6 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
-  Future<bool> _openExternalMusic(String url, String service) async {
-    final opened = await launchUrl(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    );
-
-    if (!mounted) return opened;
-
-    if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível abrir $service no navegador externo.')),
-      );
-    }
-
-    return opened;
-  }
-
   Future<void> _pickLocalAudio() async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -678,25 +659,6 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     }
   }
 
-  Future<void> _openSpotifyLogin() async {
-    final opened = await _openExternalMusic(
-      'https://accounts.spotify.com/login',
-      'Spotify',
-    );
-
-    if (!mounted || !opened) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'O login do Spotify foi aberto no navegador externo. '
-          'O aplicativo NÃO confirma a conexão com sua conta.',
-        ),
-        duration: Duration(seconds: 5),
-      ),
-    );
-  }
-
   Future<void> openMusicPanel() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -723,7 +685,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'A reprodução e o compartilhamento de áudio ainda não estão integrados.',
+                'Reprodução em desenvolvimento — em breve você poderá tocar música na sala!',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white70),
               ),
@@ -739,38 +701,6 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                   Navigator.pop(sheetContext);
                   _pickLocalAudio();
                 },
-              ),
-              ListTile(
-                leading: const Icon(Icons.music_video),
-                title: const Text('YouTube Music'),
-                subtitle: const Text('Abrir dentro do Nativa6'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const YouTubeMusicPage(),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.open_in_browser),
-                title: const Text('Spotify'),
-                subtitle: const Text('Login no navegador externo'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _openSpotifyLogin();
-                },
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Selecionar um arquivo ou abrir um serviço externo não '
-                'inicia a reprodução na sala nem transmite música aos participantes.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
               ),
             ],
           ),
@@ -1123,174 +1053,5 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       }
     }
     return result;
-  }
-}
-
-
-class YouTubeMusicPage extends StatefulWidget {
-  const YouTubeMusicPage({super.key});
-
-  @override
-  State<YouTubeMusicPage> createState() => _YouTubeMusicPageState();
-}
-
-class _YouTubeMusicPageState extends State<YouTubeMusicPage> {
-  late final WebViewController _controller;
-
-  int _progress = 0;
-  String? _loadError;
-
-  static final Uri _musicUri = Uri.parse('https://music.youtube.com');
-
-  @override
-  void initState() {
-    super.initState();
-
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (progress) {
-            if (mounted) {
-              setState(() => _progress = progress);
-            }
-          },
-          onPageStarted: (_) {
-            if (mounted) {
-              setState(() {
-                _loadError = null;
-                _progress = 0;
-              });
-            }
-          },
-          onPageFinished: (_) {
-            if (mounted) {
-              setState(() => _progress = 100);
-            }
-          },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted) {
-              setState(() {
-                _loadError =
-                    'Não foi possível carregar o YouTube Music nesta tela.';
-              });
-            }
-          },
-          onNavigationRequest: (request) {
-            final uri = Uri.tryParse(request.url);
-
-            if (uri == null) {
-              return NavigationDecision.prevent;
-            }
-
-            if (uri.scheme == 'https' || uri.scheme == 'http') {
-              return NavigationDecision.navigate;
-            }
-
-            unawaited(_openExternal(uri));
-            return NavigationDecision.prevent;
-          },
-        ),
-      )
-      ..loadRequest(_musicUri);
-  }
-
-  Future<void> _openExternal(Uri uri) async {
-    final opened = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
-
-    if (!mounted) return;
-
-    if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Não foi possível abrir o endereço externamente.'),
-        ),
-      );
-    }
-  }
-
-  Future<void> _openYouTubeMusicExternally() async {
-    await _openExternal(_musicUri);
-  }
-
-  Future<void> _goBack() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
-    } else if (mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF100A19),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF100A19),
-        title: const Text('YouTube Music'),
-        leading: IconButton(
-          tooltip: 'Voltar',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: _goBack,
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Abrir no navegador externo',
-            icon: const Icon(Icons.open_in_browser),
-            onPressed: _openYouTubeMusicExternally,
-          ),
-        ],
-        bottom: _progress < 100 && _loadError == null
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(3),
-                child: LinearProgressIndicator(
-                  value: _progress / 100,
-                  minHeight: 3,
-                ),
-              )
-            : null,
-      ),
-      body: _loadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.wifi_off,
-                      size: 42,
-                      color: Colors.white70,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _loadError!,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _openYouTubeMusicExternally,
-                      icon: const Icon(Icons.open_in_browser),
-                      label: const Text('Abrir no navegador'),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _loadError = null;
-                          _progress = 0;
-                        });
-                        _controller.loadRequest(_musicUri);
-                      },
-                      child: const Text('Tentar novamente'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : WebViewWidget(controller: _controller),
-    );
   }
 }
