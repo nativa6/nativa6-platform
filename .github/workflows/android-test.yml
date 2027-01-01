@@ -2,7 +2,7 @@ name: Nativa6 Android - build de testes
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/messages-profile-admin-hub]
     paths:
       - "apps/mobile/**"
       - "scripts/**"

@@ -2,6 +2,8 @@
 // Mantemos Material 3 para uma interface consistente entre plataformas.
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,6 +15,9 @@ import 'package:livekit_client/livekit_client.dart' show LiveKitClient;
 import 'profile_page.dart';
 import 'social_pages.dart';
 import 'voice_room_page.dart';
+import 'messages_page.dart';
+import 'profile_hub_page.dart';
+import 'my_page.dart';
 
 const projectUrl = 'https://gxjtqltkcfmuerngucba.supabase.co';
 const publishableKey = 'sb_publishable_FNWDud1K69a0kGmSz-HGeg_LTlyaapf';
@@ -330,13 +335,17 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Índices: Início, Salas, Criar (ação), Mensagens e Perfil.
+  Timer? _accountStatusTimer;
+  bool _refreshingAccountStatus = false;
+
+  // Índices: Início, Salas, Criar (ação), Mensagens, Perfil e Mim.
   int tab = 0;
   late final List<Widget> pages = [
     const FeedPage(),
     const RoomsPage(),
-    const SocialHubPage(initialTab: 2),
-    const ProfilePage(),
+    const MessagesPage(),
+    const ProfileHubPage(),
+    const MyPage(),
   ];
 
   int get pageIndex => switch (tab) {
@@ -344,13 +353,30 @@ class _HomePageState extends State<HomePage> {
     1 => 1,
     3 => 2,
     4 => 3,
+    5 => 4,
     _ => 0,
   };
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRemoteUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkRemoteUpdate();
+      _refreshAccountStatus();
+      _accountStatusTimer=Timer.periodic(const Duration(minutes:1),(_)=>_refreshAccountStatus());
+    });
+  }
+  Future<void> _refreshAccountStatus() async {
+    if(_refreshingAccountStatus)return;
+    final client=Supabase.instance.client;
+    if(client.auth.currentUser==null)return;
+    _refreshingAccountStatus=true;
+    try{
+      final allowed=await client.rpc('refresh_my_account_status');
+      if(allowed!=true&&mounted){_accountStatusTimer?.cancel();await client.auth.signOut();}
+    }catch(_){
+      // Falhas temporárias de conexão não encerram a sessão.
+    }finally{_refreshingAccountStatus=false;}
   }
 
   Future<void> _checkRemoteUpdate() async {
@@ -410,6 +436,9 @@ class _HomePageState extends State<HomePage> {
       // Uma falha na consulta de versão nunca deve impedir a abertura do aplicativo.
     }
   }
+
+  @override
+  void dispose(){_accountStatusTimer?.cancel();super.dispose();}
 
   Future<void> _openSocialSection(int initialTab, String title) async {
     await Navigator.push<void>(
@@ -476,8 +505,9 @@ class _HomePageState extends State<HomePage> {
   String get _title => switch (tab) {
     0 => 'Nativa6',
     1 => 'Salas de voz',
-    3 => 'Conversas',
+    3 => 'Mensagens',
     4 => 'Meu perfil',
+    5 => 'Mim',
     _ => 'Nativa6',
   };
 
@@ -535,6 +565,7 @@ class _HomePageState extends State<HomePage> {
         NavigationDestination(icon: Icon(Icons.add_circle_rounded, size: 38, color: Color(0xFFB77BFF)), label: 'Criar'),
         NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_rounded), label: 'Mensagens'),
         NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Perfil'),
+        NavigationDestination(icon: Icon(Icons.account_circle_outlined), selectedIcon: Icon(Icons.account_circle), label: 'Mim'),
       ],
     ),
   );
