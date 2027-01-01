@@ -26,6 +26,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   EventsListener<RoomEvent>? listener;
   Timer? refreshTimer;
   bool connecting = true, connected = false, microphoneMuted = true;
+  bool _syncingSeatMicrophone = false;
+  int? _autoMicSeatNumber;
   bool speakerEnabled = true, leaving = false, following = false, busy = false, seatManageMode = false;
   String? errorMessage;
   Map<String, dynamic> roomData = {};
@@ -134,8 +136,51 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         followerCount = followerRows.length;
         following = mine != null;
       });
+      Map<String, dynamic>? mySeatMember;
+      for (final member in members) {
+        if (member['user_id'] == myId) {
+          mySeatMember = member;
+          break;
+        }
+      }
+      await _syncMicrophoneForSeat(mySeatMember);
     } catch (e) {
       if (mounted && roomData.isEmpty) setState(() => errorMessage = 'Não foi possível carregar os dados da sala: $e');
+    }
+  }
+
+  Future<void> _syncMicrophoneForSeat(Map<String, dynamic>? member) async {
+    if (!connected || liveRoom?.localParticipant == null ||
+        _syncingSeatMicrophone) return;
+
+    final seat = (member?['seat_number'] as num?)?.toInt();
+    if (seat == null) {
+      _autoMicSeatNumber = null;
+      return;
+    }
+
+    _syncingSeatMicrophone = true;
+    try {
+      if (member?['is_silenced'] == true) {
+        _autoMicSeatNumber = seat;
+        await liveRoom!.localParticipant!.setMicrophoneEnabled(false);
+        if (mounted) setState(() => microphoneMuted = true);
+        return;
+      }
+
+      if (_autoMicSeatNumber != seat) {
+        _autoMicSeatNumber = seat;
+        await liveRoom!.localParticipant!.setMicrophoneEnabled(true);
+        if (mounted) setState(() => microphoneMuted = false);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível ativar o microfone: $e')),
+        );
+      }
+    } finally {
+      _syncingSeatMicrophone = false;
     }
   }
 
@@ -191,6 +236,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       } else if (occupant == null) {
         await db.rpc('take_room_seat', params: {'p_room_id': widget.roomId, 'p_seat_number': number});
       } else if (occupant['user_id'] == myId) {
+        _autoMicSeatNumber = null;
         await db.rpc('leave_room_seat', params: {'p_room_id': widget.roomId});
       } else {
         await showMemberActions(occupant);
@@ -284,6 +330,73 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar: $e'))); }
   }
 
+  Future<void> showRoomFunctions() async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1227),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            children: [
+              _functionItem(Icons.people_outline, 'Seguidores', () {
+                Navigator.pop(ctx);
+                showFollowers();
+              }),
+              _functionItem(Icons.emoji_events_outlined, 'Ranking', () {
+                Navigator.pop(ctx);
+                showRanking();
+              }),
+              _functionItem(Icons.sports_esports_outlined, 'Jogos', () {
+                Navigator.pop(ctx);
+                showRoomGames();
+              }),
+              _functionItem(Icons.volume_up, 'Áudio', () {
+                Navigator.pop(ctx);
+                toggleSpeaker();
+              }),
+              if (isOwner || isModerator)
+                _functionItem(Icons.lock_outline, 'Cadeiras', () {
+                  Navigator.pop(ctx);
+                  setState(() => seatManageMode = !seatManageMode);
+                }),
+              if (isOwner)
+                _functionItem(Icons.settings, 'Configurações', () {
+                  Navigator.pop(ctx);
+                  showRoomSettings();
+                }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _functionItem(IconData icon, String label, VoidCallback action) {
+    return InkWell(
+      onTap: action,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF2A2036),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24),
+            const SizedBox(height: 6),
+            Text(label, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> showRoomChat() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -326,9 +439,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       ListTile(leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos da sala'), subtitle: const Text('Jogue enquanto conversa por voz'), onTap: () { Navigator.pop(ctx); showRoomGames(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
-      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
-      ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
+      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira dese jada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: Icon(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled), title: Text(speakerEnabled ? 'Desativar áudio do alto-falante' : 'Ativar áudio do alto-falante'), onTap: () { Navigator.pop(ctx); toggleSpeaker(); }),
+      ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
       const Divider(),
       ListTile(leading: const Icon(Icons.call_end, color: Colors.redAccent), title: const Text('Sair da sala', style: TextStyle(color: Colors.redAccent)), onTap: () { Navigator.pop(ctx); leave(); }),
     ])));
@@ -420,16 +533,24 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           },
         )),
         Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-          decoration: const BoxDecoration(color: Color(0xFF171020), border: Border(top: BorderSide(color: Color(0x332F2140)))),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              _control(Icons.chat_bubble_outline, 'Chat', showRoomChat),
-              _control(Icons.card_giftcard, 'Presentes', openGiftShop),
-              _control(microphoneMuted ? Icons.mic_off : Icons.mic, 'Mic', toggleMicrophone),
-              _control(Icons.more_horiz, 'Mais', openMoreMenu),
-            ]),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+          decoration: const BoxDecoration(
+            color: Color(0xFF171020),
+            border: Border(top: BorderSide(color: Color(0x332F2140))),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _control(Icons.chat_bubble_outline, showRoomChat),
+              _control(Icons.grid_view_rounded, showRoomFunctions),
+              _control(
+                microphoneMuted ? Icons.mic_off : Icons.mic,
+                toggleMicrophone,
+                color: microphoneMuted ? Colors.white38 : Colors.white,
+              ),
+              _control(Icons.card_giftcard, openGiftShop),
+              _control(Icons.more_horiz, openMoreMenu),
+            ],
           ),
         ),
         ]),
@@ -502,10 +623,19 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
-  Widget _control(IconData icon, String label, VoidCallback action, {bool primary = false}) => InkWell(onTap: action, borderRadius: BorderRadius.circular(16), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), child: Column(mainAxisSize: MainAxisSize.min, children: [
-    Container(width: primary ? 52 : 40, height: primary ? 52 : 40, decoration: BoxDecoration(shape: BoxShape.circle, color: primary ? _violet : const Color(0xFF2A2036)), child: Icon(icon, color: Colors.white, size: primary ? 25 : 20)),
-    const SizedBox(height: 4), Text(label, style: const TextStyle(fontSize: 9)),
-  ])));
+  Widget _control(
+    IconData icon,
+    VoidCallback action, {
+    Color color = Colors.white,
+  }) {
+    return IconButton(
+      onPressed: action,
+      icon: Icon(icon, size: 21, color: color),
+      padding: const EdgeInsets.all(8),
+      constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+      splashRadius: 22,
+    );
+  }
 
   Widget _avatar(Map<String, dynamic> profile, double radius) {
     final url = profile['avatar_url']?.toString();
@@ -532,15 +662,43 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     if (frame != null) {
       final catalog = Map<String, dynamic>.from(frame['cosmetic_catalog'] as Map? ?? {});
       final animationKey = catalog['animation_key']?.toString();
+      final assetUrl = catalog['asset_url']?.toString() ?? '';
       final isOfficialAdmin = (profile['public_id'] as num?)?.toInt() == 1 &&
           profile['role'] == 'admin';
       if (animationKey != 'admin_3d_frame_loop' || isOfficialAdmin) {
-        result = Nativa6CosmeticFrame(
-          size: radius * 2.8,
-          assetUrl: catalog['asset_url']?.toString(),
-          animationKey: animationKey,
-          child: avatar,
-        );
+        if (animationKey == 'admin_3d_frame_loop' || assetUrl.isEmpty) {
+          result = Nativa6CosmeticFrame(
+            size: radius * 2.8,
+            assetUrl: assetUrl,
+            animationKey: animationKey,
+            child: avatar,
+          );
+        } else {
+          final frameSize = radius * 2.8;
+          result = SizedBox(
+            width: frameSize,
+            height: frameSize,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: Image.network(
+                    assetUrl,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+                SizedBox(
+                  width: radius * 2,
+                  height: radius * 2,
+                  child: ClipOval(child: avatar),
+                ),
+              ],
+            ),
+          );
+        }
       }
     }
     if (entryEffect != null) {
