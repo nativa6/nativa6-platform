@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetic_frame.dart';
-import 'profile_page.dart';
 import 'room_games_panel.dart';
 import 'room_chat_panel.dart';
 import 'gift_shop_page.dart';
@@ -193,11 +192,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         await db.rpc('take_room_seat', params: {'p_room_id': widget.roomId, 'p_seat_number': number});
       } else if (occupant['user_id'] == myId) {
         await db.rpc('leave_room_seat', params: {'p_room_id': widget.roomId});
-      } else if (isOwner || isModerator) {
-        await showMemberActions(occupant);
       } else {
-        final profile = Map<String, dynamic>.from(occupant['profiles'] as Map? ?? {});
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(profile['display_name']?.toString() ?? 'Cadeira ocupada')));
+        await showMemberActions(occupant);
       }
       await refreshSnapshot();
     } catch (e) {
@@ -214,28 +210,22 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     }
   }
 
-  Future<void> openMemberProfile(Map<String, dynamic> member) async {
-    final userId = member['user_id']?.toString();
-    if (userId == null || userId.isEmpty || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => PublicProfilePage(userId: userId)),
-    );
-  }
-
   Future<void> showMemberActions(Map<String, dynamic> member) async {
     final profile = Map<String, dynamic>.from(member['profiles'] as Map? ?? {});
     final id = member['user_id'].toString();
     final role = member['role']?.toString() ?? 'member';
+    final silenced = member['is_silenced'] == true;
     await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
       ListTile(title: Text(profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Participante'), subtitle: Text('Função: $role')),
-      if (isOwner && role == 'member') ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Promover a ADM'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'promote_admin'); }),
-      if (isOwner && role == 'moderator') ListTile(leading: const Icon(Icons.shield), title: const Text('Retirar ADM'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'demote_admin'); }),
+      if (isOwner && role == 'member') ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Definir permissões — promover moderador'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'promote_admin'); }),
+      if (isOwner && role == 'moderator') ListTile(leading: const Icon(Icons.shield), title: const Text('Definir permissões — retirar moderador'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'demote_admin'); }),
       if (role != 'host' && (isOwner || (isModerator && role != 'moderator'))) ...[
-        ListTile(leading: const Icon(Icons.volume_off), title: const Text('Silenciar'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'silence'); }),
-        ListTile(leading: const Icon(Icons.volume_up), title: const Text('Permitir microfone'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'unsilence'); }),
-        ListTile(leading: const Icon(Icons.person_remove), title: const Text('Remover da sala'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'remove'); }),
+        ListTile(leading: Icon(silenced ? Icons.volume_up : Icons.volume_off), title: Text(silenced ? 'Mudo — liberar microfone' : 'Mudo — silenciar'), onTap: () async { Navigator.pop(ctx); await moderate(id, silenced ? 'unsilence' : 'silence'); }),
+        ListTile(leading: const Icon(Icons.person_remove), title: const Text('Remover assento — remover da sala'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'remove'); }),
       ],
+      const Divider(),
+      const ListTile(enabled: false, leading: Icon(Icons.chat_bubble_outline), title: Text('Banir mensagem da sala'), subtitle: Text('Em breve — recurso ainda sem suporte confirmado no backend')),
+      const ListTile(enabled: false, leading: Icon(Icons.block), title: Text('Colocar sala na lista negra'), subtitle: Text('Em breve — recurso ainda sem suporte confirmado no backend')),
     ])));
   }
 
@@ -338,6 +328,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
+      ListTile(leading: Icon(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled), title: Text(speakerEnabled ? 'Desativar áudio do alto-falante' : 'Ativar áudio do alto-falante'), onTap: () { Navigator.pop(ctx); toggleSpeaker(); }),
+      const Divider(),
+      ListTile(leading: const Icon(Icons.call_end, color: Colors.redAccent), title: const Text('Sair da sala', style: TextStyle(color: Colors.redAccent)), onTap: () { Navigator.pop(ctx); leave(); }),
     ])));
   }
 
@@ -415,10 +408,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                 Expanded(child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
-                  child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : GestureDetector(onTap: () => openMemberProfile(member), child: _avatar(profile, 26)),
+                  child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : _avatar(profile, 26),
                 )),
                 const SizedBox(height: 5),
-                GestureDetector(onTap: member == null || locked ? null : () => openMemberProfile(member), child: Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10))),
+                Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
                 if (member?['role'] == 'host') const Text('Anfitrião', style: TextStyle(color: Colors.amber, fontSize: 9))
                 else if (member?['role'] == 'moderator') const Text('ADM', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 9))
                 else if (member?['is_silenced'] == true) const Icon(Icons.mic_off, size: 10, color: Colors.orangeAccent),
@@ -432,13 +425,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
-              _control(Icons.people_outline, 'Seguidores', showFollowers),
               _control(Icons.chat_bubble_outline, 'Chat', showRoomChat),
               _control(Icons.card_giftcard, 'Presentes', openGiftShop),
-              _control(microphoneMuted ? Icons.mic_off : Icons.mic, microphoneMuted ? 'Ativar mic' : 'Silenciar', toggleMicrophone, primary: true),
-              _control(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled, 'Áudio', toggleSpeaker),
+              _control(microphoneMuted ? Icons.mic_off : Icons.mic, 'Mic', toggleMicrophone),
               _control(Icons.more_horiz, 'Mais', openMoreMenu),
-              IconButton.filled(onPressed: leave, style: IconButton.styleFrom(backgroundColor: Colors.redAccent), icon: const Icon(Icons.call_end)),
             ]),
           ),
         ),
