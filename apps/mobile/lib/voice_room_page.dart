@@ -869,7 +869,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                   builder: (context, constraints) {
                     final columns = (constraints.maxWidth / 64)
                         .floor()
-                        .clamp(3, 6);
+                        .clamp(3, 6)
+                        .toInt();
                     return GridView.builder(
                       padding: const EdgeInsets.fromLTRB(6, 3, 6, 6),
                       physics: const BouncingScrollPhysics(
