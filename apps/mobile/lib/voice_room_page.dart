@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetic_frame.dart';
@@ -46,6 +47,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   bool _chatLoading = true;
   bool _chatSending = false;
   int _chatLoadVersion = 0;
+  bool _musicPlaying = false;
+  double _musicVolume = 0.7;
 
   String get myId => db.auth.currentUser!.id;
   bool get isOwner => roomData['owner_id'] == myId;
@@ -627,12 +630,141 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
+  Future<void> _openExternalMusic(String url, String service) async {
+    final opened = await launchUrl(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível abrir $service.')),
+      );
+    }
+  }
+
+  void _showMusicNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'A reprodução local ainda não está integrada. Esta tela oferece atalhos externos e controles apenas visuais.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> openMusicPanel() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1227),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.music_note, color: Color(0xFFD7B7FF)),
+                    SizedBox(width: 8),
+                    Text(
+                      'Música da sala',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Nenhuma música selecionada',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Os controles abaixo são apenas visuais.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Faixa anterior (visual)',
+                      onPressed: _showMusicNotice,
+                      icon: const Icon(Icons.skip_previous),
+                    ),
+                    IconButton(
+                      tooltip: _musicPlaying ? 'Pausar (visual)' : 'Reproduzir (visual)',
+                      onPressed: () {
+                        setState(() => _musicPlaying = !_musicPlaying);
+                        setSheetState(() {});
+                      },
+                      icon: Icon(
+                        _musicPlaying ? Icons.pause_circle : Icons.play_circle,
+                        size: 38,
+                        color: const Color(0xFFD7B7FF),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Próxima faixa (visual)',
+                      onPressed: _showMusicNotice,
+                      icon: const Icon(Icons.skip_next),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const Icon(Icons.volume_down, color: Colors.white70),
+                    Expanded(
+                      child: Slider(
+                        value: _musicVolume,
+                        onChanged: (value) {
+                          setState(() => _musicVolume = value);
+                          setSheetState(() {});
+                        },
+                      ),
+                    ),
+                    const Icon(Icons.volume_up, color: Colors.white70),
+                  ],
+                ),
+                const Divider(color: Color(0x332F2140)),
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const Text('Arquivos do dispositivo'),
+                  subtitle: const Text('Seleção local ainda não integrada'),
+                  onTap: _showMusicNotice,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('YouTube Music'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openExternalMusic('https://music.youtube.com', 'YouTube Music');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('Spotify'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openExternalMusic('https://open.spotify.com', 'Spotify');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> openMoreMenu() async {
     await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
       ListTile(leading: const Icon(Icons.people_outline), title: const Text('Seguidores da sala'), subtitle: Text('$followerCount seguidores'), onTap: () { Navigator.pop(ctx); showFollowers(); }),
       ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
       ListTile(leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos da sala'), subtitle: const Text('Jogue enquanto conversa por voz'), onTap: () { Navigator.pop(ctx); showRoomGames(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
+      ListTile(leading: const Icon(Icons.music_note), title: const Text('Música da sala'), subtitle: const Text('Atalhos externos e controles visuais'), onTap: () { Navigator.pop(ctx); openMusicPanel(); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira dese jada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: Icon(speakerEnabled ? Icons.volume_up : Icons.hearing_disabled), title: Text(speakerEnabled ? 'Desativar áudio do alto-falante' : 'Ativar áudio do alto-falante'), onTap: () { Navigator.pop(ctx); toggleSpeaker(); }),
@@ -688,20 +820,20 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
         Container(
           width: double.infinity,
-          margin: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          margin: const EdgeInsets.fromLTRB(12, 3, 12, 3),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             gradient: const LinearGradient(
-              colors: [Color(0xFF32135B), Color(0xFF171020), Color(0xFF24113E)],
+              colors: [Color(0xFF32135B), Color(0xFF171020)],
             ),
-            border: Border.all(color: _violet.withOpacity(.5)),
+            border: Border.all(color: _violet.withOpacity(.4)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.graphic_eq, color: Color(0xFFD7B7FF), size: 22),
-              const SizedBox(width: 9),
+              const Icon(Icons.graphic_eq, color: Color(0xFFD7B7FF), size: 18),
+              const SizedBox(width: 7),
               Icon(
                 Icons.circle,
                 color: connected
@@ -709,16 +841,16 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                     : connecting
                         ? Colors.orangeAccent
                         : Colors.redAccent,
-                size: 8,
+                size: 7,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 connected
                     ? 'Áudio conectado'
                     : connecting
                         ? 'Conectando áudio...'
                         : 'Áudio desconectado',
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: 11),
               ),
             ],
           ),
@@ -733,16 +865,24 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           child: Column(
             children: [
               Expanded(
-                child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 88,
-            mainAxisExtent: 94,
-            mainAxisSpacing: 5,
-            crossAxisSpacing: 5,
-          ),
-          itemCount: chairCount,
-          itemBuilder: (context, index) {
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = (constraints.maxWidth / 64)
+                        .floor()
+                        .clamp(3, 6);
+                    return GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(6, 3, 6, 6),
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent: 76,
+                        mainAxisSpacing: 3,
+                        crossAxisSpacing: 3,
+                      ),
+                      itemCount: chairCount,
+                      itemBuilder: (context, index) {
             final number = index + 1;
             final member = _memberAtSeat(number);
             final locked = lockedSeats.contains(number);
@@ -756,19 +896,21 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                   width: double.infinity,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
                   child: locked
-                      ? const Icon(Icons.lock, color: Colors.white54, size: 20)
+                      ? const Icon(Icons.lock, color: Colors.white54, size: 17)
                       : member == null
-                          ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 24)
-                          : _avatar(profile, 20),
+                          ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 20)
+                          : _avatar(profile, 15),
                 )),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
                 if (member?['role'] == 'host') const Text('Anfitrião', style: TextStyle(color: Colors.amber, fontSize: 9))
                 else if (member?['role'] == 'moderator') const Text('ADM', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 9))
                 else if (member?['is_silenced'] == true) const Icon(Icons.mic_off, size: 10, color: Colors.orangeAccent),
               ]),
             );
-          },
+                      },
+                    );
+                  },
                 ),
               ),
               _buildRoomChatBar(),
