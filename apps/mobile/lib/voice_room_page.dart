@@ -6,7 +6,6 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetic_frame.dart';
 import 'room_games_panel.dart';
-import 'room_chat_panel.dart';
 import 'gift_shop_page.dart';
 
 const _violet = Color(0xFF9B6BFF);
@@ -39,6 +38,14 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   bool _initialMemberSnapshotLoaded = false;
   Map<String, String>? _entryAnnouncement;
   Timer? _entryAnnouncementTimer;
+  final TextEditingController _chatController = TextEditingController();
+  final ScrollController _chatScrollController = ScrollController();
+  final FocusNode _chatFocusNode = FocusNode();
+  RealtimeChannel? _chatChannel;
+  List<Map<String, dynamic>> _chatMessages = [];
+  bool _chatLoading = true;
+  bool _chatSending = false;
+  int _chatLoadVersion = 0;
 
   String get myId => db.auth.currentUser!.id;
   bool get isOwner => roomData['owner_id'] == myId;
@@ -49,6 +56,22 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(_loadRoomMessages());
+    _chatChannel = db.channel('voice-room-inline-chat-${widget.roomId}')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'messages',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'room_id',
+          value: widget.roomId,
+        ),
+        callback: (_) {
+          unawaited(_loadRoomMessages());
+        },
+      )
+      .subscribe();
     connect();
     refreshSnapshot();
     refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) => refreshSnapshot());
@@ -397,14 +420,186 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
-  Future<void> showRoomChat() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _deep,
-      builder: (_) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * .78,
-        child: Nativa6RoomChatPanel(roomId: widget.roomId),
+  Future<void> _loadRoomMessages() async {
+    final version = ++_chatLoadVersion;
+    try {
+      final rows = await db
+          .from('messages')
+          .select(
+            'id,sender_id,type,content,created_at,'
+            'profiles!messages_sender_id_fkey(display_name,username,avatar_url)',
+          )
+          .eq('room_id', widget.roomId)
+          .order('created_at', ascending: false)
+          .limit(40);
+      if (!mounted || version != _chatLoadVersion) return;
+      setState(() {
+        _chatMessages = List<Map<String, dynamic>>.from(rows).reversed.toList();
+        _chatLoading = false;
+      });
+      _scrollChatToLatest();
+    } catch (e) {
+      if (!mounted || version != _chatLoadVersion) return;
+      setState(() => _chatLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível carregar o chat: $e')),
+      );
+    }
+  }
+
+  void _scrollChatToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_chatScrollController.hasClients) return;
+      _chatScrollController.jumpTo(
+        _chatScrollController.position.maxScrollExtent,
+      );
+    });
+  }
+
+  Future<void> _sendRoomMessage() async {
+    final content = _chatController.text.trim();
+    if (content.isEmpty || _chatSending) return;
+    setState(() => _chatSending = true);
+    try {
+      await db.from('messages').insert({
+        'sender_id': myId,
+        'room_id': widget.roomId,
+        'type': 'text',
+        'content': content,
+      });
+      if (!mounted) return;
+      _chatController.clear();
+      await _loadRoomMessages();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível enviar a mensagem: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _chatSending = false);
+    }
+  }
+
+  Widget _buildRoomChatBar() {
+    return Container(
+      height: 174,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Color(0xFF171020),
+        border: Border(top: BorderSide(color: Color(0x332F2140))),
+      ),
+      child: Column(
+        children: [
+          Expanded(
+            child: _chatLoading
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                : _chatMessages.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'As mensagens da sala aparecerão aqui.',
+                          style: TextStyle(color: Colors.white60, fontSize: 11),
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: _chatScrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        itemCount: _chatMessages.length,
+                        itemBuilder: (context, index) {
+                          final message = _chatMessages[index];
+                          final profile = Map<String, dynamic>.from(
+                            message['profiles'] as Map? ?? {},
+                          );
+                          final own = message['sender_id'] == myId;
+                          final name = (
+                            profile['display_name'] ??
+                            profile['username'] ??
+                            'Participante'
+                          ).toString();
+                          final content = message['content']?.toString() ?? '';
+                          final system = message['type'] == 'system';
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (system)
+                                    const TextSpan(
+                                      text: 'Sistema: ',
+                                      style: TextStyle(
+                                        color: Color(0xFFD7B7FF),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    )
+                                  else
+                                    TextSpan(
+                                      text: own ? 'Você: ' : '$name: ',
+                                      style: TextStyle(
+                                        color: own ? const Color(0xFFD7B7FF) : Colors.white70,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  TextSpan(
+                                    text: content,
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                ],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        },
+                      ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 5, 8, 7),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: Color(0x332F2140))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _chatController,
+                    focusNode: _chatFocusNode,
+                    minLines: 1,
+                    maxLines: 1,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _sendRoomMessage(),
+                    decoration: InputDecoration(
+                      hintText: 'Escreva uma mensagem...',
+                      hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+                      filled: true,
+                      fillColor: const Color(0xFF21172E),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: 'Enviar mensagem',
+                  onPressed: _chatSending ? null : _sendRoomMessage,
+                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                  padding: EdgeInsets.zero,
+                  icon: _chatSending
+                      ? const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_rounded, color: Color(0xFFD7B7FF), size: 21),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -458,6 +653,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   @override
   void dispose() {
     refreshTimer?.cancel(); _entryAnnouncementTimer?.cancel(); listener?.dispose(); liveRoom?.removeListener(onRoomChanged);
+    _chatController.dispose();
+    _chatScrollController.dispose();
+    _chatFocusNode.dispose();
+    final chatChannel = _chatChannel;
+    if (chatChannel != null) {
+      unawaited(db.removeChannel(chatChannel).then((_) {}));
+    }
     final active = liveRoom; if (active != null) unawaited(active.disconnect());
     if (!leaving) unawaited(leaveMembership());
     super.dispose();
@@ -485,18 +687,41 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         if ((roomData['cover_url'] ?? '').toString().isNotEmpty)
           SizedBox(height: 92, width: double.infinity, child: Image.network(roomData['cover_url'].toString(), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
         Container(
-          width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 12, 14, 10), padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const LinearGradient(colors: [Color(0xFF32135B), Color(0xFF171020), Color(0xFF24113E)]), border: Border.all(color: _violet.withOpacity(.5))),
-          child: Column(children: [
-            const Icon(Icons.graphic_eq, color: Color(0xFFD7B7FF), size: 36),
-            const SizedBox(height: 4),
-            Text(roomData['description']?.toString().isNotEmpty == true ? roomData['description'].toString() : 'Conecte-se, converse e faça novas amizades', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
-            const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Icon(Icons.circle, color: Colors.greenAccent, size: 8), const SizedBox(width: 6),
-              Text(connected ? 'Áudio conectado' : connecting ? 'Conectando áudio...' : 'Áudio desconectado', style: const TextStyle(fontSize: 12)),
-            ]),
-          ]),
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF32135B), Color(0xFF171020), Color(0xFF24113E)],
+            ),
+            border: Border.all(color: _violet.withOpacity(.5)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.graphic_eq, color: Color(0xFFD7B7FF), size: 22),
+              const SizedBox(width: 9),
+              Icon(
+                Icons.circle,
+                color: connected
+                    ? Colors.greenAccent
+                    : connecting
+                        ? Colors.orangeAccent
+                        : Colors.redAccent,
+                size: 8,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                connected
+                    ? 'Áudio conectado'
+                    : connecting
+                        ? 'Conectando áudio...'
+                        : 'Áudio desconectado',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
         ),
         if (errorMessage != null && !connected) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorMessage!, style: const TextStyle(color: Colors.orangeAccent), textAlign: TextAlign.center)),
         if (seatManageMode) const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 3), child: Text('Modo de edição: toque em uma cadeira para bloquear ou liberar.', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 11))),
@@ -504,9 +729,18 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           const Expanded(child: Text('PALCO DE VOZ', style: TextStyle(letterSpacing: 1.5, fontWeight: FontWeight.bold))),
           Text('$liveCount presentes', style: const TextStyle(color: Colors.white60, fontSize: 12)),
         ])),
-        Expanded(child: GridView.builder(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 10, crossAxisSpacing: 8, childAspectRatio: .78),
+        Expanded(
+          child: Column(
+            children: [
+              Expanded(
+                child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 88,
+            mainAxisExtent: 94,
+            mainAxisSpacing: 5,
+            crossAxisSpacing: 5,
+          ),
           itemCount: chairCount,
           itemBuilder: (context, index) {
             final number = index + 1;
@@ -521,9 +755,13 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                 Expanded(child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF21172E), border: Border.all(color: locked ? Colors.white24 : mine ? Colors.amber : _violet.withOpacity(.7), width: mine ? 2.5 : 1.4), boxShadow: [BoxShadow(color: _violet.withOpacity(.12), blurRadius: 12)]),
-                  child: locked ? const Icon(Icons.lock, color: Colors.white54, size: 24) : member == null ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 30) : _avatar(profile, 26),
+                  child: locked
+                      ? const Icon(Icons.lock, color: Colors.white54, size: 20)
+                      : member == null
+                          ? const Icon(Icons.add, color: Color(0xFFD7B7FF), size: 24)
+                          : _avatar(profile, 20),
                 )),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
                 Text(locked ? 'Bloqueada' : member == null ? 'Cadeira $number' : (profile['display_name']?.toString() ?? profile['username']?.toString() ?? 'Pessoa'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
                 if (member?['role'] == 'host') const Text('Anfitrião', style: TextStyle(color: Colors.amber, fontSize: 9))
                 else if (member?['role'] == 'moderator') const Text('ADM', style: TextStyle(color: Color(0xFFD7B7FF), fontSize: 9))
@@ -531,7 +769,12 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
               ]),
             );
           },
-        )),
+                ),
+              ),
+              _buildRoomChatBar(),
+            ],
+          ),
+        ),
         Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
           decoration: const BoxDecoration(
@@ -541,7 +784,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _control(Icons.chat_bubble_outline, showRoomChat),
+              _control(Icons.chat_bubble_outline, () => _chatFocusNode.requestFocus()),
               _control(Icons.grid_view_rounded, showRoomFunctions),
               _control(
                 microphoneMuted ? Icons.mic_off : Icons.mic,
@@ -666,15 +909,17 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final isOfficialAdmin = (profile['public_id'] as num?)?.toInt() == 1 &&
           profile['role'] == 'admin';
       if (animationKey != 'admin_3d_frame_loop' || isOfficialAdmin) {
+        final frameSize = radius * 3;
+        final avatarSize = radius * 2;
         if (animationKey == 'admin_3d_frame_loop' || assetUrl.isEmpty) {
           result = Nativa6CosmeticFrame(
-            size: radius * 2.8,
+            size: frameSize,
             assetUrl: assetUrl,
             animationKey: animationKey,
+            avatarInset: 1 / 6,
             child: avatar,
           );
         } else {
-          final frameSize = radius * 2.8;
           result = SizedBox(
             width: frameSize,
             height: frameSize,
@@ -691,8 +936,8 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
                   ),
                 ),
                 SizedBox(
-                  width: radius * 2,
-                  height: radius * 2,
+                  width: avatarSize,
+                  height: avatarSize,
                   child: ClipOval(child: avatar),
                 ),
               ],
@@ -708,7 +953,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         result = Nativa6EntryEffect(
           key: ValueKey('entry-effect-${profile['id']}'),
           assetUrl: effectUrl,
-          size: radius * 2.8,
+          size: radius * 3,
           child: result,
         );
       }
