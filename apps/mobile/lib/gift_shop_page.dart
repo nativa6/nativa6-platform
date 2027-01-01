@@ -1,9 +1,52 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _giftViolet = Color(0xFF9B6BFF);
+
+class _AnimatedGiftBadge extends StatefulWidget {
+  const _AnimatedGiftBadge({required this.emoji, required this.color});
+  final String emoji;
+  final Color color;
+  @override
+  State<_AnimatedGiftBadge> createState() => _AnimatedGiftBadgeState();
+}
+
+class _AnimatedGiftBadgeState extends State<_AnimatedGiftBadge> with SingleTickerProviderStateMixin {
+  late final AnimationController controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) {
+      final phase = controller.value * math.pi * 2;
+      final scale = 1 + math.sin(phase) * .055;
+      return Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .0015)
+          ..rotateY(math.sin(phase) * .18)
+          ..rotateZ(math.sin(phase * .5) * .035)
+          ..scale(scale),
+        child: Container(
+          width: 66, height: 66,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [widget.color.withOpacity(.42), widget.color.withOpacity(.10)]),
+            border: Border.all(color: widget.color.withOpacity(.5)),
+            boxShadow: [BoxShadow(color: widget.color.withOpacity(.28), blurRadius: 20, spreadRadius: 2)],
+          ),
+          alignment: Alignment.center,
+          child: Text(widget.emoji, style: const TextStyle(fontSize: 35, shadows: [Shadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))])),
+        ),
+      );
+    },
+  );
+}
 
 class GiftShopPage extends StatefulWidget {
   const GiftShopPage({
@@ -11,11 +54,13 @@ class GiftShopPage extends StatefulWidget {
     required this.receiverId,
     required this.receiverName,
     this.roomId,
+    this.allowSelfGift = false,
   });
 
   final String receiverId;
   final String receiverName;
   final String? roomId;
+  final bool allowSelfGift;
 
   @override
   State<GiftShopPage> createState() => _GiftShopPageState();
@@ -45,16 +90,21 @@ class _GiftShopPageState extends State<GiftShopPage> {
         .maybeSingle();
   }
 
-  IconData _giftIcon(String name) {
+  String _giftEmoji(String name) {
     final value = name.toLowerCase();
-    if (value.contains('rosa')) return Icons.local_florist_rounded;
-    if (value.contains('cora')) return Icons.favorite_rounded;
-    if (value.contains('coroa')) return Icons.workspace_premium_rounded;
-    if (value.contains('estrela')) return Icons.star_rounded;
-    if (value.contains('diamante')) return Icons.diamond_rounded;
-    if (value.contains('troféu') || value.contains('trofeu')) return Icons.emoji_events_rounded;
-    return Icons.card_giftcard_rounded;
+    if (value.contains('rosa')) return '🌹';
+    if (value.contains('cora')) return '💗';
+    if (value.contains('estrela')) return '⭐';
+    if (value.contains('coroa')) return '👑';
+    if (value.contains('diamante')) return '💎';
+    if (value.contains('troféu') || value.contains('trofeu')) return '🏆';
+    if (value.contains('castelo')) return '🏰';
+    if (value.contains('casamento')) return '💍';
+    if (value.contains('carro')) return '🏎️';
+    if (value.contains('jato') || value.contains('avião')) return '✈️';
+    return '🎁';
   }
+
 
   Color _giftColor(String name) {
     final value = name.toLowerCase();
@@ -66,8 +116,53 @@ class _GiftShopPageState extends State<GiftShopPage> {
     return const Color(0xFFD7B7FF);
   }
 
+  Future<void> showGiftCelebration(Map<String, dynamic> gift) async {
+    if (!mounted) return;
+    final asset = gift['asset_url']?.toString() ?? '';
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Fechar animação do presente',
+      barrierColor: Colors.black.withOpacity(.78),
+      transitionDuration: const Duration(milliseconds: 420),
+      pageBuilder: (dialogContext, _, _) => SafeArea(child: Material(
+        color: Colors.transparent,
+        child: Stack(children: [
+          Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: .35, end: 1),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Container(
+                width: 260, height: 260,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(32),
+                  gradient: const RadialGradient(colors: [Color(0xFF563078), Color(0xFF160D22)]),
+                  border: Border.all(color: const Color(0xFFD7B7FF), width: 1.5),
+                  boxShadow: [BoxShadow(color: const Color(0xFF9B6BFF).withOpacity(.55), blurRadius: 40, spreadRadius: 8)],
+                ),
+                child: asset.isEmpty
+                  ? Text(_giftEmoji(gift['name']?.toString() ?? ''), style: const TextStyle(fontSize: 112))
+                  : ClipRRect(borderRadius: BorderRadius.circular(30), child: Image.network(asset, fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Text(_giftEmoji(gift['name']?.toString() ?? ''), style: const TextStyle(fontSize: 112)))),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(gift['name']?.toString() ?? 'Presente', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white)),
+            Text('Presente enviado • x$quantity', style: const TextStyle(color: Color(0xFFE4CFFF), fontSize: 14)),
+          ])),
+          Positioned(top: 12, right: 12, child: IconButton.filledTonal(
+            onPressed: () => Navigator.pop(dialogContext),
+            icon: const Icon(Icons.close),
+          )),
+        ]),
+      )),
+    );
+  }
+
   Future<void> send(Map<String, dynamic> gift) async {
-    if (widget.receiverId == db.auth.currentUser?.id) {
+    if (widget.receiverId == db.auth.currentUser?.id && !widget.allowSelfGift) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Escolha outra pessoa para enviar um presente.')),
       );
@@ -86,9 +181,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
       await db.rpc(function, params: params);
       if (!mounted) return;
       setState(reload);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Presente enviado para ${widget.receiverName}!')),
-      );
+      await showGiftCelebration(gift);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -196,7 +289,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
                           color: color.withValues(alpha: .12),
                           boxShadow: [BoxShadow(color: color.withValues(alpha: .13), blurRadius: 18)],
                         ),
-                        child: Icon(_giftIcon(name), color: color, size: 38),
+                        child: _AnimatedGiftBadge(emoji: _giftEmoji(name), color: color),
                       ),
                     )),
                     Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,

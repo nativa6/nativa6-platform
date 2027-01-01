@@ -17,6 +17,7 @@ class _DirectChatPageState extends State<DirectChatPage> {
   final controller = TextEditingController();
   final scroll = ScrollController();
   bool busy = false;
+  bool didInitialScroll = false;
   late Future<List<Map<String, dynamic>>> future;
   RealtimeChannel? channel;
 
@@ -57,6 +58,33 @@ class _DirectChatPageState extends State<DirectChatPage> {
     super.dispose();
   }
 
+  Future<void> showQuickEmojis() async {
+    const emojis = ['🎲', '😘', '🤗', '💜', '🥰', '😂', '🔥', '👏', '❤️'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF171020),
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Wrap(spacing: 18, runSpacing: 16, children: emojis.map((emoji) =>
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.pop(sheetContext, emoji),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: .7, end: 1),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Padding(padding: const EdgeInsets.all(5), child: Text(emoji, style: const TextStyle(fontSize: 34))),
+            ),
+          ),
+        ).toList()),
+      )),
+    );
+    if (selected == null || !mounted) return;
+    controller.text = selected;
+    await send();
+  }
+
   Future<void> send() async {
     final text = controller.text.trim();
     if (text.isEmpty || busy) return;
@@ -87,6 +115,10 @@ class _DirectChatPageState extends State<DirectChatPage> {
             if (snapshot.hasError) return Center(child: Text('Erro ao carregar conversa: ${snapshot.error}'));
             final rows = snapshot.data ?? [];
             if (rows.isEmpty) return const Center(child: Text('Envie a primeira mensagem.'));
+            if (!didInitialScroll) {
+              didInitialScroll = true;
+              _scrollToLatest();
+            }
             return ListView.builder(
               controller: scroll,
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 18),
@@ -146,6 +178,7 @@ class _DirectChatPageState extends State<DirectChatPage> {
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           decoration: const BoxDecoration(color: Color(0xFF171020), border: Border(top: BorderSide(color: Color(0x332F2140)))),
           child: Row(children: [
+            IconButton(tooltip: 'Emojis e reações', onPressed: busy ? null : showQuickEmojis, icon: const Icon(Icons.emoji_emotions_outlined, color: Color(0xFFD7B7FF))),
             Expanded(child: TextField(
               controller: controller, minLines: 1, maxLines: 5, textInputAction: TextInputAction.send,
               onSubmitted: (_) => send(),

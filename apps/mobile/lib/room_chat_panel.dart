@@ -22,6 +22,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
   late Future<List<Map<String, dynamic>>> future;
   RealtimeChannel? channel;
   bool sending = false;
+  bool didInitialScroll = false;
 
   @override
   void initState() {
@@ -91,6 +92,33 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
     }
   }
 
+  Future<void> showQuickEmojis() async {
+    const emojis = ['🎲', '😘', '🤗', '💜', '🥰', '😂', '🔥', '👏', '❤️'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _roomPanel,
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Wrap(spacing: 18, runSpacing: 16, children: emojis.map((emoji) =>
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.pop(sheetContext, emoji),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: .7, end: 1),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Padding(padding: const EdgeInsets.all(5), child: Text(emoji, style: const TextStyle(fontSize: 34))),
+            ),
+          ),
+        ).toList()),
+      )),
+    );
+    if (selected == null || !mounted) return;
+    controller.text = selected;
+    await sendMessage();
+  }
+
   Future<void> openGifts() async {
     try {
       final results = await Future.wait<dynamic>([
@@ -102,8 +130,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
           .eq('room_id', widget.roomId).isFilter('left_at', null),
       ]);
       final gifts = List<Map<String, dynamic>>.from(results[0]);
-      final members = List<Map<String, dynamic>>.from(results[1])
-        .where((m) => m['user_id'] != db.auth.currentUser!.id).toList();
+      final members = List<Map<String, dynamic>>.from(results[1]);
       if (!mounted) return;
       if (gifts.isEmpty || members.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -119,7 +146,8 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
           gifts: gifts,
           members: members,
           onSend: (gift, receiverId, quantity) async {
-            await db.rpc('send_virtual_gift', params: {
+            await db.rpc('send_room_gift', params: {
+              'p_room_id': widget.roomId,
               'p_receiver_id': receiverId,
               'p_gift_id': gift['id'],
               'p_quantity': quantity,
@@ -131,7 +159,9 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
               'sender_id': db.auth.currentUser!.id,
               'room_id': widget.roomId,
               'type': 'text',
-              'content': '🎁 enviou ${quantity}x ${gift['name']} para $receiverName',
+              'content': receiverId == db.auth.currentUser!.id
+                  ? '🎁 ${quantity}x ${gift['name']} adicionado à própria mochila'
+                  : '🎁 enviou ${quantity}x ${gift['name']} para $receiverName',
             });
             if (mounted) {
               setState(() => future = loadMessages());
@@ -256,6 +286,7 @@ class _Nativa6RoomChatPanelState extends State<Nativa6RoomChatPanel> {
         padding: EdgeInsets.fromLTRB(10, 8, 10, MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 12),
         decoration: const BoxDecoration(color: Color(0xFF100A19), border: Border(top: BorderSide(color: Color(0x332F2140)))),
         child: Row(children: [
+          IconButton(tooltip: 'Emojis e reações', onPressed: showQuickEmojis, icon: const Icon(Icons.emoji_emotions_outlined, color: Color(0xFFD7B7FF))),
           IconButton(
             tooltip: 'Enviar presente',
             onPressed: openGifts,

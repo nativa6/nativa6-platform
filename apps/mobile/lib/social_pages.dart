@@ -6,31 +6,18 @@ import 'social_services.dart';
 import 'direct_chat_page.dart';
 import 'profile_page.dart';
 
-class SocialHubPage extends StatefulWidget {
+class SocialHubPage extends StatelessWidget {
   const SocialHubPage({super.key, this.initialTab = 0});
   final int initialTab;
+
   @override
-  State<SocialHubPage> createState() => _SocialHubPageState();
-}
-class _SocialHubPageState extends State<SocialHubPage> with SingleTickerProviderStateMixin {
-  late final TabController tabs;
-  final service = Nativa6SocialService();
-  @override
-  void initState() { super.initState(); tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab < 0 ? 0 : widget.initialTab > 4 ? 4 : widget.initialTab); }
-  @override
-  void dispose() { tabs.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Column(children: [
-    Material(color: Theme.of(context).colorScheme.surface, child: TabBar(controller: tabs, isScrollable: true,
-      tabs: const [Tab(text:'Descobrir'),Tab(text:'Amigos'),Tab(text:'Conversas'),Tab(text:'Avisos'),Tab(text:'Carteira')])),
-    Expanded(child: TabBarView(controller: tabs, children: [
-      DiscoverTab(service: service),
-      FriendsTab(service: service),
-      ConversationsTab(service: service),
-      NotificationsTab(service: service),
-      WalletTab(service: service),
-    ])),
-  ]);
+  Widget build(BuildContext context) {
+    final service = Nativa6SocialService();
+    // Cada destino da navegação principal é uma tela única, sem abas internas.
+    return initialTab == 2
+        ? ConversationsTab(service: service)
+        : DiscoverTab(service: service);
+  }
 }
 
 class DiscoverTab extends StatefulWidget {
@@ -55,7 +42,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       return ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
         final p=rows[i]; final avatar=p['avatar_url']?.toString();
         return ListTile(leading:CircleAvatar(backgroundImage:avatar==null?null:NetworkImage(avatar),child:avatar==null?const Icon(Icons.person):null),
-          title:Text((p['display_name']??p['username']??'Pessoa').toString()),subtitle:Text('@${p['username']??''}'),
+          title:Text((p['display_name']??p['username']??'Pessoa').toString()),subtitle:Text('@${p['username']??''} • ID Nativa6: ${p['public_id']??'—'}'),
           trailing: PopupMenuButton<String>(
             onSelected: (v) async {
               try {
@@ -99,9 +86,9 @@ class _FriendsTabState extends State<FriendsTab>{
  Future<void> respond(String id,bool accept)async{await widget.service.respondFriendRequest(id,accept:accept);setState(reload);}
  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:()async=>setState(reload),child:ListView(children:[
   const Padding(padding:EdgeInsets.all(12),child:Text('Solicitações recebidas',style:TextStyle(fontWeight:FontWeight.bold))),
-  FutureBuilder<List<Map<String,dynamic>>>(future:requests,builder:(c,s){if(s.hasError)return ListTile(title:Text('Erro: ${s.error}'));final rows=s.data??[];return Column(children:rows.map((r){final p=r['profiles'] as Map<String,dynamic>?;return ListTile(title:Text((p?['display_name']??p?['username']??'Pessoa').toString()),subtitle:const Text('Quer adicionar você'),trailing:Wrap(children:[IconButton(onPressed:()=>respond(r['id'].toString(),true),icon:const Icon(Icons.check)),IconButton(onPressed:()=>respond(r['id'].toString(),false),icon:const Icon(Icons.close))]));}).toList());}),
+  FutureBuilder<List<Map<String,dynamic>>>(future:requests,builder:(c,s){if(s.hasError)return ListTile(title:Text('Erro: ${s.error}'));final rows=s.data??[];return Column(children:rows.map((r){final p=r['profiles'] as Map<String,dynamic>?;return ListTile(title:Text((p?['display_name']??p?['username']??'Pessoa').toString()),subtitle:Text('ID Nativa6: ${p?['public_id']??'—'} • Quer adicionar você'),trailing:Wrap(children:[IconButton(onPressed:()=>respond(r['id'].toString(),true),icon:const Icon(Icons.check)),IconButton(onPressed:()=>respond(r['id'].toString(),false),icon:const Icon(Icons.close))]));}).toList());}),
   const Divider(),const Padding(padding:EdgeInsets.all(12),child:Text('Meus amigos',style:TextStyle(fontWeight:FontWeight.bold))),
-  FutureBuilder<List<Map<String,dynamic>>>(future:friends,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return ListTile(title:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const ListTile(title:Text('Você ainda não tem amigos.'));return Column(children:rows.map((r){final p=r['profiles'] as Map<String,dynamic>?;final id=r['friend_id'].toString();return ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text((p?['display_name']??p?['username']??'Pessoa').toString()),trailing:IconButton(icon:const Icon(Icons.chat),onPressed:()async{final chat=await widget.service.openConversation(id);if(context.mounted)await Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:chat,title:(p?['display_name']??'Conversa').toString(),service:widget.service)));}));}).toList());})
+  FutureBuilder<List<Map<String,dynamic>>>(future:friends,builder:(c,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(s.hasError)return ListTile(title:Text('Erro: ${s.error}'));final rows=s.data??[];if(rows.isEmpty)return const ListTile(title:Text('Você ainda não tem amigos.'));return Column(children:rows.map((r){final p=r['profiles'] as Map<String,dynamic>?;final id=r['friend_id'].toString();return ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text((p?['display_name']??p?['username']??'Pessoa').toString()),subtitle:Text('ID Nativa6: ${p?['public_id']??'—'}'),trailing:IconButton(icon:const Icon(Icons.chat),onPressed:()async{final chat=await widget.service.openConversation(id);if(context.mounted)await Navigator.push(context,MaterialPageRoute(builder:(_)=>DirectChatPage(conversationId:chat,title:(p?['display_name']??'Conversa').toString(),service:widget.service)));}));}).toList());})
  ]));
 }
 

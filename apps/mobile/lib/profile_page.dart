@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use, prefer_interpolation_to_compose_strings
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cosmetics_page.dart';
@@ -8,6 +9,7 @@ import 'cosmetic_frame.dart';
 import 'direct_chat_page.dart';
 import 'social_services.dart';
 import 'gift_shop_page.dart';
+import 'account_pages.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -54,7 +56,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       final result = await Future.wait<dynamic>([
         db.from('profiles').select('display_name, username, bio, avatar_url, country, public_id, role').eq('id', id).maybeSingle(),
         db.from('profile_details').select('birth_date, gender, city, interests, relationship_status, languages, show_gender, show_city, show_interests, show_relationship_status').eq('user_id', id).maybeSingle(),
-        db.from('user_equipped_cosmetics').select('slot,is_active,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)').eq('user_id', id).eq('is_active', true),
+        db.from('user_equipped_cosmetics').select('slot,is_active,expires_at,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)').eq('user_id', id).eq('is_active', true).or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}'),
       ]);
       final p = result[0];
       final d = result[1];
@@ -65,7 +67,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           adminFrameActive = true;
           frameAssetUrl = catalog['asset_url']?.toString();
           frameAnimationKey = catalog['animation_key']?.toString();
-        } else if (equipped['slot'] == 'banner') {
+        } else if (equipped['slot'] == 'banner' || equipped['slot'] == 'profile_card') {
           bannerAssetUrl = catalog['asset_url']?.toString();
         }
       }
@@ -220,14 +222,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
             icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.camera_alt)),
         ]),
         Text(age == null ? 'Complete sua data de nascimento' : age.toString() + ' anos'),
-      if (publicId != null) SelectableText('ID Nativa6: $publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (publicId != null)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            SelectableText('$publicId', style: const TextStyle(fontWeight: FontWeight.bold)),
+            IconButton(tooltip: 'Copiar ID', visualDensity: VisualDensity.compact,
+              onPressed: () { Clipboard.setData(ClipboardData(text: publicId.toString())); notice('ID copiado.'); },
+              icon: const Icon(Icons.copy, size: 17)),
+          ]),
         const Text('Sua data de nascimento não é exibida publicamente.', style: TextStyle(color: Colors.white60, fontSize: 11)),
         ])),
       ),
       const SizedBox(height: 4),
       TextField(controller: displayName, maxLength: 60, decoration: const InputDecoration(labelText: 'Nome de exibição')),
       TextField(controller: username, maxLength: 24, decoration: const InputDecoration(labelText: 'Nome de usuário')),
-      OutlinedButton.icon(onPressed: chooseDate, icon: const Icon(Icons.calendar_month), label: Text(dateText)),
+      OutlinedButton.icon(onPressed: null, icon: const Icon(Icons.calendar_month), label: Text(dateText)),
+      const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('Data de nascimento e idade não podem ser alteradas após o cadastro.', style: TextStyle(color: Colors.white54, fontSize: 11))),
       DropdownButtonFormField<String>(initialValue: gender.isEmpty ? null : gender,
         decoration: const InputDecoration(labelText: 'Sexo'),
         items: const [
@@ -236,7 +245,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           DropdownMenuItem(value: 'Outro', child: Text('Outro')),
           DropdownMenuItem(value: 'Não informar', child: Text('Prefiro não informar')),
         ], onChanged: (v) => setState(() => gender = v ?? '')),
-      TextField(controller: country, decoration: const InputDecoration(labelText: 'País')),
+      TextField(controller: country, readOnly: true, decoration: const InputDecoration(labelText: 'País', helperText: 'O país fica fixo após o cadastro.')),
       TextField(controller: city, decoration: const InputDecoration(labelText: 'Cidade')),
       TextField(controller: bio, maxLines: 3, maxLength: 500, decoration: const InputDecoration(labelText: 'Biografia')),
       TextField(controller: interests, decoration: const InputDecoration(labelText: 'Interesses separados por vírgula')),
@@ -258,6 +267,27 @@ class _EditProfilePageState extends State<EditProfilePage> {
         subtitle: const Text('Molduras, efeitos de entrada e acessórios'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CosmeticsBagPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Carteira'),
+        subtitle: const Text('Saldo de moedas, diamantes e movimentações'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6WalletPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.diamond_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Renda'),
+        subtitle: const Text('Diamantes recebidos e histórico de ganhos'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6EarningsPage())),
+      )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.policy_outlined, color: Color(0xFFB78BFF)),
+        title: const Text('Políticas'),
+        subtitle: const Text('Regras, privacidade e medidas de moderação'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Nativa6PoliciesPage())),
       )),
       if (isOfficialAdmin)
         Card(child: ListTile(
@@ -330,21 +360,25 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         .then((rows) => List<Map<String, dynamic>>.from(rows));
     loadSocialState();
     loadPublicCosmetics();
+    if (!isSelf) {
+      social.registerProfileVisit(widget.userId).catchError((_) {});
+    }
   }
 
   Future<void> loadPublicCosmetics() async {
     try {
       final rows = await db.from('user_equipped_cosmetics')
-          .select('slot,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
+          .select('slot,expires_at,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)')
           .eq('user_id', widget.userId)
-          .eq('is_active', true);
+          .eq('is_active', true)
+          .or('expires_at.is.null,expires_at.gt.${DateTime.now().toUtc().toIso8601String()}');
       for (final row in List<Map<String, dynamic>>.from(rows)) {
         final catalog = Map<String, dynamic>.from(row['cosmetic_catalog'] as Map? ?? {});
         if (row['slot'] == 'frame') {
           publicFrameActive = true;
           publicFrameAssetUrl = catalog['asset_url']?.toString();
           publicFrameAnimationKey = catalog['animation_key']?.toString();
-        } else if (row['slot'] == 'banner') {
+        } else if (row['slot'] == 'banner' || row['slot'] == 'profile_card') {
           publicBannerAssetUrl = catalog['asset_url']?.toString();
         }
       }
@@ -380,6 +414,115 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
         friends = friendship != null;
       });
     } catch (_) {}
+  }
+
+  Future<void> _openProfilePeople(String title, bool showFollowers) async {
+    try {
+      final rows = showFollowers
+          ? await social.followersOf(widget.userId)
+          : await social.followingOf(widget.userId);
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('$title (${rows.length})',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: rows.isEmpty
+                    ? const Center(child: Text('Nenhuma pessoa por aqui.'))
+                    : ListView.builder(
+                        itemCount: rows.length,
+                        itemBuilder: (_, index) {
+                          final row = rows[index];
+                          final key = showFollowers ? 'profiles' : 'profiles';
+                          final person = Map<String, dynamic>.from(row[key] as Map? ?? {});
+                          final avatar = person['avatar_url']?.toString();
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: avatar == null || avatar.isEmpty ? null : NetworkImage(avatar),
+                              child: avatar == null || avatar.isEmpty ? const Icon(Icons.person) : null,
+                            ),
+                            title: Text((person['display_name'] ?? person['username'] ?? 'Pessoa').toString()),
+                            subtitle: Text('ID Nativa6: ${person['public_id'] ?? '—'}'),
+                            onTap: () {
+                              final id = person['id']?.toString();
+                              if (id == null) return;
+                              Navigator.pop(sheetContext);
+                              Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => PublicProfilePage(userId: id),
+                              ));
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar $title: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openVisitors() async {
+    try {
+      final rows = await social.profileVisitors();
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Column(children: [
+              Padding(padding: const EdgeInsets.all(16),
+                child: Text('Visitantes recentes (${rows.length})',
+                  style: Theme.of(sheetContext).textTheme.titleLarge)),
+              const Divider(height: 1),
+              Expanded(child: rows.isEmpty
+                ? const Center(child: Text('Ainda não há visitantes.'))
+                : ListView(children: rows.map((row) {
+                    final person = Map<String, dynamic>.from(row['profiles'] as Map? ?? {});
+                    return ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                      title: Text((person['display_name'] ?? person['username'] ?? 'Pessoa').toString()),
+                      subtitle: Text('ID Nativa6: ${person['public_id'] ?? '—'}'),
+                      onTap: () {
+                        final id = person['id']?.toString();
+                        if (id == null) return;
+                        Navigator.pop(sheetContext);
+                        Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => PublicProfilePage(userId: id),
+                        ));
+                      },
+                    );
+                  }).toList())),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar visitantes: $e')),
+        );
+      }
+    }
   }
 
   Future<void> toggleFollow() async {
@@ -554,16 +697,25 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       future: publicIdFuture,
                       builder: (context, idSnapshot) {
                         final id = (idSnapshot.data?['public_id'] as num?)?.toInt();
-                        return id == null
-                            ? const SizedBox.shrink()
-                            : Text('ID Nativa6: $id', style: const TextStyle(fontWeight: FontWeight.w600));
+                        return id == null ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
+                          SelectableText('$id', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          IconButton(tooltip: 'Copiar ID', visualDensity: VisualDensity.compact,
+                            onPressed: () { Clipboard.setData(ClipboardData(text: id.toString())); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ID copiado.'))); },
+                            icon: const Icon(Icons.copy, size: 16)),
+                        ]);
                       },
                     ),
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Expanded(child: _ProfileMetric(value: followersCount, label: 'Seguidores')),
-                        Expanded(child: _ProfileMetric(value: followingCount, label: 'Seguindo')),
+                        Expanded(child: InkWell(
+                          onTap: () => _openProfilePeople('Seguidores', true),
+                          child: _ProfileMetric(value: followersCount, label: 'Seguidores'),
+                        )),
+                        Expanded(child: InkWell(
+                          onTap: () => _openProfilePeople('Seguindo', false),
+                          child: _ProfileMetric(value: followingCount, label: 'Seguindo'),
+                        )),
                         Expanded(
                           child: FutureBuilder<List<Map<String, dynamic>>>(
                             future: postsFuture,
@@ -576,7 +728,16 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       ],
                     ),
                     if (isSelf) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _openVisitors,
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('Ver visitantes do perfil'),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Row(children: [
                         Expanded(
                           child: FilledButton.icon(

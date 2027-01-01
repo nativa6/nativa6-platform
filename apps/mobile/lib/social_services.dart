@@ -8,31 +8,16 @@ class Nativa6SocialService {
   final SupabaseClient _db;
   String get userId => _db.auth.currentUser!.id;
 
+  /// O RPC aplica o filtro de gênero oposto e as regras de visibilidade no servidor.
+  /// Evita consultar profile_details de outras pessoas diretamente pelo cliente.
   Future<List<Map<String, dynamic>>> discover({
     String query = '',
     int limit = 30,
   }) async {
-    var request = _db
-        .from('profiles')
-        .select('id,public_id,username,display_name,avatar_url,bio,country')
-        .eq('is_active', true)
-        .neq('id', userId);
-    final term = query.trim();
-    if (term.isNotEmpty) {
-      if (RegExp(r'^[0-9]+$').hasMatch(term)) {
-        request = request.or(
-          'username.ilike.%$term%,display_name.ilike.%$term%,public_id.eq.$term',
-        );
-      } else {
-        request = request.or(
-          'username.ilike.%$term%,display_name.ilike.%$term%',
-        );
-      }
-    }
-    final rows = await request
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    final rows = await _db.rpc('discover_profiles', params: {
+      'p_query': query.trim(),
+    });
+    return List<Map<String, dynamic>>.from(rows).take(limit).toList();
   }
 
   Future<void> sendFriendRequest(String receiverId) async {
@@ -66,6 +51,42 @@ class Nativa6SocialService {
         .eq('user_id', userId)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> followersOf(String profileId) async {
+    final rows = await _db.from('follows')
+        .select('follower_id,profiles!follows_follower_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('following_id', profileId)
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> followingOf(String profileId) async {
+    final rows = await _db.from('follows')
+        .select('following_id,profiles!follows_following_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('follower_id', profileId)
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> profileVisitors() async {
+    final rows = await _db.from('profile_visits')
+        .select('visitor_id,visited_at,profiles!profile_visits_visitor_id_fkey(id,public_id,username,display_name,avatar_url)')
+        .eq('profile_id', userId)
+        .neq('visitor_id', userId)
+        .order('visited_at', ascending: false)
+        .limit(100);
+    final seen = <String>{};
+    return List<Map<String, dynamic>>.from(rows)
+        .where((row) => seen.add(row['visitor_id'].toString())).toList();
+  }
+
+  Future<void> registerProfileVisit(String profileId) async {
+    if (profileId == userId) return;
+    await _db.from('profile_visits').insert({
+      'profile_id': profileId,
+      'visitor_id': userId,
+    });
   }
 
   Future<String> openConversation(String otherUserId) async {

@@ -87,7 +87,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       final room = await db.from('rooms').select('id,owner_id,name,description,cover_url,is_live,is_locked,chair_count,locked_seats')
           .eq('id', widget.roomId).single();
       final rows = await db.from('room_members')
-          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active,cosmetic_id,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)))')
+          .select('user_id,role,seat_number,mic_muted,is_silenced,profiles!room_members_user_id_fkey(id,display_name,username,avatar_url,public_id,role,user_equipped_cosmetics!user_equipped_cosmetics_user_id_fkey(slot,is_active,expires_at,cosmetic_id,cosmetic_catalog!user_equipped_cosmetics_cosmetic_id_fkey(asset_url,animation_key)))')
           .eq('room_id', widget.roomId).isFilter('left_at', null).order('joined_at');
       final followerRows = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId);
       final mine = await db.from('room_followers').select('user_id').eq('room_id', widget.roomId).eq('user_id', myId).maybeSingle();
@@ -103,7 +103,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           final equipped = profile['user_equipped_cosmetics'];
           if (equipped is List) {
             for (final raw in equipped) {
-              if (raw is! Map || raw['is_active'] != true || raw['slot'] != 'entry_effect') continue;
+              if (raw is! Map || raw['is_active'] != true || !['entry_effect', 'room_effect'].contains(raw['slot'])) continue;
+              final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
+              if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
               final catalog = Map<String, dynamic>.from(raw['cosmetic_catalog'] as Map? ?? {});
               final assetUrl = catalog['asset_url']?.toString() ?? '';
               if (assetUrl.isNotEmpty) {
@@ -235,8 +237,76 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
         ListTile(leading: const Icon(Icons.volume_off), title: const Text('Silenciar'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'silence'); }),
         ListTile(leading: const Icon(Icons.volume_up), title: const Text('Permitir microfone'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'unsilence'); }),
         ListTile(leading: const Icon(Icons.person_remove), title: const Text('Remover da sala'), onTap: () async { Navigator.pop(ctx); await moderate(id, 'remove'); }),
+        ListTile(leading: const Icon(Icons.timer_off_outlined), title: const Text('Remover por 24 horas'), onTap: () async { Navigator.pop(ctx); await banMember(id, permanent: false); }),
+        ListTile(leading: const Icon(Icons.block), title: const Text('Bloquear entrada permanentemente'), onTap: () async { Navigator.pop(ctx); await banMember(id, permanent: true); }),
       ],
     ])));
+  }
+
+  Future<void> banMember(String id, {required bool permanent}) async {
+    try {
+      await db.rpc('manage_room_ban', params: {
+        'p_room_id': widget.roomId,
+        'p_target_user_id': id,
+        'p_action': 'ban',
+        'p_expires_at': permanent ? null : DateTime.now().toUtc().add(const Duration(hours: 24)).toIso8601String(),
+        'p_permanent': permanent,
+        'p_reason': permanent ? 'Bloqueio permanente pela moderação da sala' : 'Remoção temporária por 24 horas',
+      });
+      await refreshSnapshot();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(permanent ? 'Acesso à sala bloqueado permanentemente.' : 'Participante removido por 24 horas.'),
+        ));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao remover participante: $e')));
+    }
+  }
+
+  Future<void> showBannedUsers() async {
+    try {
+      final rows = await db.from('room_bans')
+        .select('id,user_id,reason,expires_at,is_permanent,revoked_at,profiles!room_bans_user_id_fkey(display_name,username,public_id)')
+        .eq('room_id', widget.roomId).order('created_at', ascending: false).limit(100);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) => SafeArea(child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .72,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Pessoas removidas ou bloqueadas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (rows.isEmpty) const ListTile(title: Text('Nenhuma pessoa foi bloqueada nesta sala.')),
+            ...List<Map<String, dynamic>>.from(rows).map((row) {
+              final profile = row['profiles'] as Map<String, dynamic>? ?? {};
+              final active = row['revoked_at'] == null &&
+                (row['is_permanent'] == true ||
+                 (DateTime.tryParse(row['expires_at']?.toString() ?? '')?.isAfter(DateTime.now()) ?? false));
+              return ListTile(
+                leading: Icon(active ? Icons.block : Icons.history, color: active ? Colors.orangeAccent : Colors.white54),
+                title: Text('${profile['display_name'] ?? profile['username'] ?? 'Usuário'} • ID ${profile['public_id'] ?? '—'}'),
+                subtitle: Text('${row['reason'] ?? ''}\n${row['is_permanent'] == true ? 'Bloqueio permanente' : 'Até ${row['expires_at'] ?? '—'}'}'),
+                trailing: active ? TextButton(onPressed: () async {
+                  try {
+                    await db.rpc('manage_room_ban', params: {
+                      'p_room_id': widget.roomId, 'p_target_user_id': row['user_id'],
+                      'p_action': 'unban', 'p_expires_at': null, 'p_permanent': false,
+                      'p_reason': 'Acesso restaurado pelo administrador da sala',
+                    });
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    await refreshSnapshot();
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Acesso restaurado.')));
+                  } catch (e) {
+                    if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text('Falha ao restaurar acesso: $e')));
+                  }
+                }, child: const Text('Restaurar')) : null,
+              );
+            }),
+          ]),
+        )));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível carregar bloqueios: $e')));
+    }
   }
 
   Future<void> moderate(String id, String action) async {
@@ -329,13 +399,101 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     );
   }
 
+  Future<void> showRoomInvites() async {
+    if (!isOwner) return;
+    try {
+      final rows = await db.from('friendships')
+          .select('friend_id,profiles!friendships_friend_id_fkey(id,public_id,username,display_name,avatar_url)')
+          .eq('user_id', myId)
+          .order('created_at', ascending: false);
+      if (!mounted) return;
+      final friends = List<Map<String, dynamic>>.from(rows);
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF171020),
+        builder: (sheetContext) {
+          final searchController = TextEditingController();
+          return StatefulBuilder(builder: (context, setSheetState) {
+            final term = searchController.text.trim().toLowerCase();
+            final filtered = friends.where((row) {
+              final p = Map<String, dynamic>.from(row['profiles'] as Map? ?? {});
+              return term.isEmpty ||
+                  (p['display_name'] ?? '').toString().toLowerCase().contains(term) ||
+                  (p['username'] ?? '').toString().toLowerCase().contains(term) ||
+                  (p['public_id'] ?? '').toString().contains(term);
+            }).toList();
+            return SafeArea(child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * .7,
+              child: Column(children: [
+                const Padding(padding: EdgeInsets.all(16),
+                  child: Text('Convidar amigos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(controller: searchController,
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por nome ou ID Nativa6',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => setSheetState(() {}))),
+                const Divider(),
+                Expanded(child: filtered.isEmpty
+                  ? const Center(child: Text('Nenhum amigo encontrado.'))
+                  : ListView.builder(itemCount: filtered.length, itemBuilder: (_, index) {
+                      final p = Map<String, dynamic>.from(filtered[index]['profiles'] as Map? ?? {});
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage: p['avatar_url'] == null ? null : NetworkImage(p['avatar_url'].toString()),
+                          child: p['avatar_url'] == null ? const Icon(Icons.person) : null),
+                        title: Text((p['display_name'] ?? p['username'] ?? 'Pessoa').toString()),
+                        subtitle: Text('@${p['username'] ?? ''} • ID Nativa6: ${p['public_id'] ?? '—'}'),
+                        trailing: IconButton(
+                          tooltip: 'Convidar',
+                          icon: const Icon(Icons.person_add_alt_1),
+                          onPressed: () async {
+                            try {
+                              await db.rpc('invite_user_to_room', params: {
+                                'p_room_id': widget.roomId,
+                                'p_username': p['username'].toString(),
+                              });
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Convite enviado para ${p['display_name'] ?? p['username']}.')),
+                                );
+                              }
+                            } catch (e) {
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Não foi possível convidar: $e')),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      );
+                    })),
+              ]),
+            ));
+          });
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível carregar amigos: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> openMoreMenu() async {
     await showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1A1227), builder: (ctx) => SafeArea(child: Wrap(children: [
       ListTile(leading: const Icon(Icons.people_outline), title: const Text('Seguidores da sala'), subtitle: Text('$followerCount seguidores'), onTap: () { Navigator.pop(ctx); showFollowers(); }),
       ListTile(leading: const Icon(Icons.emoji_events_outlined), title: const Text('Ranking de apoiadores'), onTap: () { Navigator.pop(ctx); showRanking(); }),
       ListTile(leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos da sala'), subtitle: const Text('Jogue enquanto conversa por voz'), onTap: () { Navigator.pop(ctx); showRoomGames(); }),
       ListTile(leading: const Icon(Icons.copy), title: const Text('Copiar convite'), onTap: () { Navigator.pop(ctx); Clipboard.setData(ClipboardData(text: 'Venha para a sala ${roomData['name'] ?? widget.roomName} no Nativa6!')); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Convite copiado.'))); }),
+      if (isOwner) ListTile(leading: const Icon(Icons.person_add_alt_1), title: const Text('Convidar amigos'), subtitle: const Text('Nome ou ID Nativa6'), onTap: () { Navigator.pop(ctx); showRoomInvites(); }),
       if (isOwner) ListTile(leading: const Icon(Icons.settings), title: const Text('Configurações da sala'), onTap: () { Navigator.pop(ctx); showRoomSettings(); }),
+      if (isOwner || isModerator) ListTile(leading: const Icon(Icons.block_outlined), title: const Text('Removidos e bloqueados'), onTap: () { Navigator.pop(ctx); showBannedUsers(); }),
       if (isOwner || isModerator) ListTile(leading: const Icon(Icons.lock_outline), title: Text(seatManageMode ? 'Concluir edição das cadeiras' : 'Bloquear ou liberar cadeiras'), subtitle: const Text('Depois, toque na cadeira desejada'), onTap: () { Navigator.pop(ctx); setState(() => seatManageMode = !seatManageMode); }),
       ListTile(leading: const Icon(Icons.refresh), title: const Text('Atualizar sala'), onTap: () { Navigator.pop(ctx); refreshSnapshot(); }),
     ])));
@@ -399,8 +557,9 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
           Text('$liveCount presentes', style: const TextStyle(color: Colors.white60, fontSize: 12)),
         ])),
         Expanded(child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 10, crossAxisSpacing: 8, childAspectRatio: .78),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: chairCount > 20 ? 6 : chairCount > 12 ? 5 : 4, mainAxisSpacing: 6, crossAxisSpacing: 6, childAspectRatio: 1.0),
           itemCount: chairCount,
           itemBuilder: (context, index) {
             final number = index + 1;
@@ -461,10 +620,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
   }
 
   Future<void> openGiftShop() async {
-    final recipients = members.where((member) => member['user_id'] != myId).toList();
+    final recipients = members.toList();
     if (recipients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Aguarde alguém entrar na sala para enviar um presente.')),
+        const SnackBar(content: Text('Não há participantes disponíveis nesta sala.')),
       );
       return;
     }
@@ -504,6 +663,7 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
       context,
       MaterialPageRoute(
         builder: (_) => GiftShopPage(
+          allowSelfGift: true,
           receiverId: selected['user_id'].toString(),
           receiverName: (profile['display_name'] ?? profile['username'] ?? 'Pessoa').toString(),
           roomId: widget.roomId,
@@ -533,8 +693,10 @@ class _VoiceRoomPageState extends State<VoiceRoomPage> {
     if (equipped is List) {
       for (final raw in equipped) {
         if (raw is! Map || raw['is_active'] != true) continue;
+        final expiry = DateTime.tryParse(raw['expires_at']?.toString() ?? '');
+        if (expiry != null && !expiry.isAfter(DateTime.now())) continue;
         if (raw['slot'] == 'frame') frame = Map<String, dynamic>.from(raw);
-        if (raw['slot'] == 'entry_effect') entryEffect = Map<String, dynamic>.from(raw);
+        if (raw['slot'] == 'entry_effect' || raw['slot'] == 'room_effect') entryEffect = Map<String, dynamic>.from(raw);
       }
     }
 
